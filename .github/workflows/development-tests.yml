@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev/pho-premium-upgrade
+      - chatgpt/executive-demo
 
 permissions:
   contents: read
@@ -61,6 +62,7 @@ jobs:
             leader-desktop leader-phone leader-small-phone leader-meeting-desktop leader-meeting-phone leader-reports-phone \
             candidate-home-phone candidate-home-small-phone candidate-add-phone candidate-offline-synced-phone \
             coordinator-deeplink coordinator-desktop coordinator-phone coordinator-reports-phone coordinator-data-desktop \
+            pho-executive-desktop inventory-executive-phone service-dashboard-desktop calendar-phone \
             > "$RUNNER_TEMP/ward-tracker-visual.json"
           python devtools/check_visual_smoke.py "$RUNNER_TEMP/ward-tracker-visual.json"
       - name: Save synthetic browser screenshots for review
