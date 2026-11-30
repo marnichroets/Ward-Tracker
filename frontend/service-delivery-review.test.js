@@ -44,6 +44,37 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
   assert.ok(!rendered.includes('Continue to log report'));
 }
 
+// Changing the supplier updates the copy action immediately without losing typed details.
+{
+  const draft = {
+    service: 'water', supply: 'unknown', authority: '', municipality: 'Raymond Mhlaba',
+    ward: 'Ward 4', area: 'Village A', description: 'No water',
+  };
+  const nodes = {
+    '.sd-authority-field': { hidden: true },
+    '.sd-location-name': { textContent: '' },
+    '.sd-approved-link': { hidden: false },
+    '.sd-routing-live': { innerHTML: '' },
+    '.sd-report-actions': { innerHTML: '' },
+    '.sd-copy-help': { textContent: '' },
+  };
+  const form = {
+    dataset: { form: 'issue-draft-form' },
+    supply: 'bulk', municipality: 'Raymond Mhlaba', ward: 'Ward 4', authority: '',
+    area: 'Village A', description: 'No water',
+    elements: { authority: { value: '', readOnly: false } },
+    querySelector(selector) { return nodes[selector]; },
+  };
+  const ui = makeUi({});
+  ui.change({ issueDraft: draft }, form, 'supply');
+  assert.ok(nodes['.sd-report-actions'].innerHTML.includes('data-action="issue-copy-draft"'));
+  assert.ok(nodes['.sd-report-actions'].innerHTML.includes('Copy report text'));
+  assert.ok(nodes['.sd-copy-help'].textContent.includes('Paste it into your own message'));
+  assert.equal(draft.area, 'Village A');
+  assert.equal(draft.description, 'No water');
+  assert.equal(draft.authority, 'Amathole District Municipality');
+}
+
 // Leadership has a dedicated due filter/count; the oldest overdue report appears first.
 {
   const now = Date.now();
