@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 import service_delivery as sd
 import service_issues as si
+from service_contacts import register_contacts
 
 LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority", "owner_name",
                "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard")
@@ -71,6 +72,8 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         if not result:
             raise HTTPException(409, "This issue was updated. Reopen it before making changes.")
         return result
+
+    register_contacts(router, database=database, access=access)
 
     @router.get("/contacts")
     async def contact_directory():

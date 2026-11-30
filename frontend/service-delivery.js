@@ -85,6 +85,7 @@
     if (ctx.issuePane === 'calendar') return openCalendar(ctx);
     if (ctx.issuePane === 'eskom') return list(ctx);
     if (ctx.issuePane === 'inventory') return inventory.open(ctx);
+    if (ctx.issuePane === 'contacts') return issues.contactsScreen(ctx);
     return issues.list(ctx);
   }
 

@@ -28,7 +28,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
        <p>Find the right authority and prepare a message to report the fault yourself.</p></div>
        <div class="sd-choices">${action('issue-service', 'Water', 'outline', 'data-value="water"')}
         ${action('issue-service', 'Electricity', 'outline', 'data-value="electricity"')}</div></section>`,
-      `${overviewButton(ctx)}${action('issue-calendar', 'Calendar', 'link')}`);
+      `${overviewButton(ctx)}${action('issue-contacts', 'Reporting contacts', 'outline')}${action('issue-calendar', 'Calendar', 'link')}`);
   }
 
   function model(draft, form) {
@@ -53,6 +53,53 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       `<option value="${escape(key)}" ${key === value ? 'selected' : ''}>${escape(label)}</option>`).join('');
   }
 
+
+  const contactAuthorities = ['Amathole District Municipality','Amahlathi Local Municipality','Raymond Mhlaba Local Municipality','Eskom'];
+  const contactFields = ['authority','municipality','department','official','position','phone','whatsapp','email','instructions'];
+  function approvedCard(c) {
+    const phone = String(c.phone || '').replace(/[^\d+]/g,'');
+    const whatsapp = String(c.whatsapp || '').replace(/\D/g,'').replace(/^0/,'27');
+    const email = String(c.email || '');
+    return '<div class="sd-contact-card"><strong>'+escape(c.official || c.department)+'</strong><p>'+
+      escape([c.position,c.department,c.municipality].filter(Boolean).join(' · '))+'</p>'+
+      (c.instructions?'<p>'+escape(c.instructions)+'</p>':'')+
+      '<div class="sd-contact-links">'+
+      (phone?'<a href="tel:'+escape(phone)+'">Call '+escape(c.phone)+'</a>':'')+
+      (whatsapp?'<a href="https://wa.me/'+escape(whatsapp)+'" target="_blank" rel="noopener noreferrer">WhatsApp</a>':'')+
+      (email?'<a href="mailto:'+escape(encodeURIComponent(email))+'">Email</a>':'')+'</div>'+
+      (c.verified_at?'<small>Confirmed '+escape(stamp(c.verified_at))+'</small>':'')+'</div>';
+  }
+  async function contactsScreen(ctx, editId) {
+    ctx.issuePane='contacts';
+    if(!ctx.token){login(ctx);return;}
+    ctx.contactData=await json(ctx,'/contact-directory');
+    ctx.approvedContacts=ctx.contactData.contacts.filter(c=>!ctx.leader||c.status==='approved');
+    const record=ctx.contactData.contacts.find(c=>c.id===editId)||{};
+    const visible=ctx.contactData.contacts.filter(c=>!ctx.leader||['approved','pending'].includes(c.status));
+    const pending=ctx.leader?visible.filter(c=>c.status==='pending').length:0;
+    const field=(name,label,max,type='text')=>'<div class="field"><label for="sd-contact-'+name+'">'+label+'</label><input id="sd-contact-'+name+'" name="'+name+'" type="'+type+'" maxlength="'+max+'" value="'+escape(record[name]||'')+'" '+(name==='department'?'required':'')+'></div>';
+    const authorities=Object.fromEntries(contactAuthorities.map(x=>[x,x]));
+    const areas={'':'Both / not area-specific','Amahlathi':'Amahlathi','Raymond Mhlaba':'Raymond Mhlaba'};
+    const form='<form data-form="issue-contact-form" class="sd-panel"><h2>'+(editId?'Review or edit contact':ctx.leader?'Add approved work contact':'Suggest a work contact or correction')+'</h2>'+
+      '<p>Only include work details authorised for internal sharing. Leadership must confirm suggestions.</p>'+
+      '<div class="field"><label for="sd-contact-authority">Responsible authority</label><select id="sd-contact-authority" name="authority">'+selected(authorities,record.authority||contactAuthorities[0])+'</select></div>'+
+      '<div class="field"><label for="sd-contact-municipality">Area served</label><select id="sd-contact-municipality" name="municipality">'+selected(areas,record.municipality||'')+'</select></div>'+
+      field('department','Department or office',100)+field('official','Official name (optional)',120)+field('position','Position (optional)',120)+field('phone','Telephone',32,'tel')+field('whatsapp','WhatsApp',32,'tel')+field('email','Email',160,'email')+
+      '<div class="field"><label for="sd-contact-instructions">Reporting instructions (optional)</label><textarea id="sd-contact-instructions" name="instructions" rows="2" maxlength="500">'+escape(record.instructions||'')+'</textarea></div>'+
+      (ctx.leader?'<div class="field"><label for="sd-contact-verification">How was this work contact confirmed?</label><input id="sd-contact-verification" name="verification" required maxlength="300" value="'+escape(record.verification||'')+'"></div>':'')+
+      '<button class="btn primary">'+(ctx.leader?'Save approved contact':'Submit suggestion')+'</button></form>';
+    ctx.contactEdit=editId||null;
+    draw(ctx,'Reporting contacts',ctx.leader?pending+' suggestions awaiting review':'Approved work contacts for external reporting.',
+      '<section class="sd-panel"><h2>'+(ctx.leader?'Directory & suggestions':'Approved contacts')+'</h2>'+
+      (visible.length?visible.map(c=>'<article class="sd-contact-entry"><strong>'+escape(c.authority)+'</strong>'+
+        (c.status==='pending'?'<p>Awaiting approval · Suggested by '+escape(c.created_by)+'</p>':'')+
+        approvedCard(c)+(ctx.leader?'<div class="sd-actions">'+action('issue-contact-edit',c.status==='pending'?'Review suggestion':'Edit contact','outline','data-value="'+escape(c.id)+'"')+
+        action('issue-contact-remove',c.status==='pending'?'Reject':'Deactivate','link','data-value="'+escape(c.id)+'"')+'</div>':'')+'</article>').join(''):
+        '<p>No approved directory entries yet. Public office guidance remains available in the assistant.</p>')+'</section>'+form,
+      action(ctx.leader?'issues':'issue-home',ctx.leader?'Back to overview':'Back to assistant','link'));
+    if(editId)ctx.root.querySelector('[data-form="issue-contact-form"]')?.scrollIntoView({block:'start'});
+  }
+
   function routing(ctx, issue) {
     const registered = ctx.contacts && Object.hasOwn(ctx.contacts, issue.authority) ? ctx.contacts[issue.authority] : null;
     const guidance = {
@@ -62,19 +109,20 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       eskom: 'Report to Eskom via Alfred on WhatsApp. Keep the reference that Eskom gives you.',
       unknown: 'Confirm who supplies this location before reporting the fault.',
     }[issue.supply];
-    const contact = registered
+    const approved = (ctx.approvedContacts || []).filter(c => c.authority === issue.authority && (!c.municipality || c.municipality === issue.municipality));
+    const contact = approved.length ? approved.map(approvedCard).join('') : registered
       ? `<a href="${escape(registered.url)}" target="_blank" rel="noopener noreferrer">${escape(registered.label)}</a>`
       : (issue.supply === 'eskom'
         ? '<a href="https://www.eskom.co.za/distribution/alfred-chat-bot/" target="_blank" rel="noopener noreferrer">Eskom WhatsApp · 0860 037 566</a>'
         : '<p>Use your constituency’s approved contact for this authority.</p>');
     return `<aside class="sd-guidance ${issue.hazard ? 'sd-danger' : ''}">
       ${issue.hazard ? '<strong>Report the hazard immediately</strong><p>Keep clear. Call the responsible electricity provider or local emergency services now.</p>' : `<strong>${escape(issue.authority || 'Confirm the responsible authority')}</strong><p>${guidance}</p>`}
-      ${issue.hazard && issue.supply === 'eskom' ? '<a href="tel:0860037566">Call Eskom on 0860 037 566</a>' : contact}</aside>`;
+      ${contact}${issue.supply === 'eskom' ? '<div class="sd-contact-links"><a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Open Eskom WhatsApp</a></div>' : ''}</aside>`;
   }
 
   async function directory(ctx) {
-    if (ctx.contacts) return;
-    try { ctx.contacts = await json(ctx, '/contacts'); } catch { ctx.contacts = {}; }
+    if (!ctx.contacts) { try { ctx.contacts = await json(ctx, '/contacts'); } catch { ctx.contacts = {}; } }
+    if (ctx.token) { const result = await json(ctx, '/contact-directory'); ctx.approvedContacts = result.contacts.filter(c => !ctx.leader || c.status === 'approved'); }
   }
 
   function draftForm(ctx) {
@@ -171,7 +219,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       <span>${kind(row)}${row.municipality ? ` · ${escape(row.municipality)}` : ''}${ctx.leader ? ` · ${escape(row.owner_name)}` : ''}</span></span>
       ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>` : '<p class="sd-empty">No issues match this view.</p>'}</section>`,
       `${ctx.leader ? action('eskom-register', 'Eskom escalation queue', 'primary') : action('issue-home', 'Report a fault', 'primary')}
-      ${action('inventory', 'Inventory', 'outline')}${action('issue-calendar', 'Calendar', 'outline')}${action('lock', 'Lock workspace', 'link')}`);
+      ${action('inventory', 'Inventory', 'outline')}${action('issue-contacts', 'Reporting contacts', 'outline')}${action('issue-calendar', 'Calendar', 'outline')}${action('lock', 'Lock workspace', 'link')}`);
   }
 
   function confirmation(row) {
@@ -258,6 +306,16 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
 
   async function formAction(ctx, form) {
     const name = form.dataset.form;
+    if (name === 'issue-contact-form') {
+      const data = new FormData(form);
+      const body = Object.fromEntries(contactFields.map(k => [k, String(data.get(k) || '')]));
+      body.verification = String(data.get('verification') || '');
+      const record = ctx.contactData.contacts.find(c => c.id === ctx.contactEdit);
+      if (record) await json(ctx, '/contact-directory/' + encodeURIComponent(record.id), 'PUT', {...body,version:record.version});
+      else await json(ctx, '/contact-directory', 'POST', body);
+      await contactsScreen(ctx);
+      return notify(ctx, ctx.leader ? 'Approved contact saved.' : 'Suggestion sent for leadership approval.');
+    }
     if (name === 'issue-draft-form') return saveDraft(ctx, form);
     const row = ctx.issue;
     const url = `${prefix}/${row.id}`;
@@ -283,7 +341,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   }
 
   return {
-    open, list, draftForm, formAction, change, saveDraft,
+    open, list, draftForm, formAction, change, saveDraft, contactsScreen,
     async click(ctx, button) {
       const {sd, value} = button.dataset;
       switch (sd) {
@@ -296,6 +354,14 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
             ward: personArea.ward || '', request_id: crypto.randomUUID()};
           return draftForm(ctx);
         case 'issues': return list(ctx);
+        case 'issue-contacts': return contactsScreen(ctx);
+        case 'issue-contact-edit': return contactsScreen(ctx, value);
+        case 'issue-contact-remove': {
+          const c = ctx.contactData.contacts.find(x => x.id === value);
+          if (!c || !confirm(c.status === 'pending' ? 'Reject this suggestion?' : 'Deactivate this contact?')) return;
+          await json(ctx, '/contact-directory/' + encodeURIComponent(c.id), 'PATCH', {version:c.version,status:c.status === 'pending' ? 'rejected' : 'inactive'});
+          return contactsScreen(ctx);
+        }
         case 'issue-filter':
           ctx.issueFilter = value || null;
           listing(ctx);
