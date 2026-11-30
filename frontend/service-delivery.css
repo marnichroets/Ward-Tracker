@@ -268,3 +268,8 @@
 .sd-login h2{font-size:18px}.sd-login .btn{width:100%}
 .pho-coverage-row{min-height:54px}.pho-panel header p,.pho-scope span{font-size:13px}
 @media(max-width:430px){#serviceCouncillorMount .sd-heading{flex-direction:row;flex-wrap:wrap;align-items:center}.sd-quick-report .sd-location{margin-bottom:9px}.sd-quick-report .sd-form-divider h2{font-size:16px}.sd-module .sd-panel p{font-size:14px}.sd-module .sd-panel p.sd-safety-note{font-size:12.5px}}
+
+.sd-eskom-priority{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;border-left:4px solid var(--blue)}
+.sd-eskom-priority h2{margin-bottom:6px}.sd-eskom-priority p{margin:4px 0}.sd-eskom-priority .btn{flex-shrink:0}
+@media(max-width:680px){.sd-eskom-priority{align-items:stretch;flex-direction:column}.sd-eskom-priority .btn{width:100%}}
+#coordinatorInventoryMount .sd-panel{margin-bottom:12px}#coordinatorInventoryMount details{margin:8px 0}
