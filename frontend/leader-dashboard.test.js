@@ -504,9 +504,9 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
   assert.ok(order.every((i) => i >= 0) && order[0] < order[1] && order[1] < order[2], 'wards must keep the backend natural order, not be re-sorted by activity count');
   assert.ok(!out.includes(XSS) && out.includes('&lt;img'), 'candidate names must be HTML-escaped');
   assert.ok(out.includes('No councillor assigned'), 'an uncovered ward says so plainly');
-  assert.strictEqual(elements.leaderWardCoverageLabel.textContent, '2 of 3 wards active');
-  assert.ok(/<details class="ward-group"[^>]*open/.test(out), 'municipality groups are open by default on wide screens');
-  assert.ok(out.includes('2 of 3 active'), 'a collapsed group still shows its active-ward count in the summary line');
+  assert.strictEqual(elements.leaderWardCoverageLabel.textContent, '2 of 3 wards reporting');
+  assert.ok(/<details class="ward-compact-group"[^>]*open/.test(out), 'municipality groups are open by default on wide screens');
+  assert.ok(out.includes('2/3 reporting'), 'a collapsed group still shows its reporting count in the summary line');
   assert.ok(!/rank|leaderboard|best ward|worst ward|score/i.test(out), 'no ranking/scoring language');
   console.log('renderWardCoverage keeps natural ward order, escapes data, and introduces no ranking');
 }
