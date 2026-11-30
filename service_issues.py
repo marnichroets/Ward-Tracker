@@ -79,35 +79,13 @@ class RequestEscalation(StrictModel):
 
 
 BUILT_IN_CONTACTS = {
-    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://www.eskom.co.za/distribution/alfred-chat-bot/"},
-    "Amathole District Municipality": {
-        "label": "Switchboard · 043 701 4000",
-        "url": "https://www.gov.za/nso/about-government/contact-directory/ec-municipalities/amathole-district-municipality",
-    },
-    "Amahlathi Local Municipality": {
-        "label": "Municipal switchboard · 043 683 5000", "url": "https://amahlathi.gov.za/contact/",
-    },
-    "Raymond Mhlaba Local Municipality": {
-        "label": "Electricity department · 046 645 7426", "url": "https://www.raymondmhlaba.gov.za/home/contact_us",
-    },
+    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://wa.me/27860037566", "whatsapp": "+27860037566"},
 }
 
 
 def contacts():
-    """Allow deployment owners to publish approved public office channels."""
-    try:
-        configured = json.loads(os.environ.get("SERVICE_DELIVERY_CONTACTS_JSON", "{}"))
-    except ValueError:
-        configured = {}
-    result = dict(BUILT_IN_CONTACTS)
-    if isinstance(configured, dict):
-        for authority, entry in configured.items():
-            if not isinstance(entry, dict):
-                continue
-            label, url = entry.get("label"), entry.get("url")
-            if isinstance(label, str) and isinstance(url, str) and url.startswith(("https://", "tel:", "mailto:")):
-                result[authority] = {"label": label, "url": url}
-    return result
+    """Only the WhatsApp channel supplied by the constituency leader."""
+    return dict(BUILT_IN_CONTACTS)
 
 
 def municipality_name(value):
@@ -124,7 +102,7 @@ def checked_fields(body, actor):
     ward = body.ward or actor.get("ward", "")
     authority = {
         "bulk": "Amathole District Municipality",
-        "reticulation": body.authority or "Amathole District Municipality",
+        "reticulation": body.authority,
         "eskom": "Eskom",
     }.get(body.supply, body.authority)
     if body.supply == "municipal" and not authority and municipality in {"Amahlathi", "Raymond Mhlaba"}:
@@ -136,7 +114,7 @@ def checked_fields(body, actor):
 def checked_report(issue, body, now):
     if body.reported_at > now:
         raise ValueError("The external report time must be in the past.")
-    if not issue.get("authority"):
+    if issue.get("supply") == "unknown" or not issue.get("authority"):
         raise ValueError("Confirm the responsible authority on the draft before recording the external report.")
     if issue["supply"] == "eskom" and not issue["hazard"] and body.channel != "whatsapp":
         raise ValueError("Record the original Eskom WhatsApp report.")

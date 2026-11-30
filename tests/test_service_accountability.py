@@ -84,7 +84,8 @@ def test_reticulation_requires_confirmation_and_evidence_is_private(app):
     own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
     draft = make_issue(client, own, supply="reticulation")
     url = f"{BASE}/issues/{draft['id']}"
-    assert draft["authority"] == "Amathole District Municipality"
+    assert not draft["authority"]
+    assert client.post(url + "/confirm", headers=own, json=confirmation(draft)).status_code == 422
     approved = client.put(url, headers=own, json={
         **issue_input(supply="reticulation", authority="Confirmed provider"), "version": draft["version"],
     }).json()
@@ -285,3 +286,12 @@ def test_shared_resolution_and_automatic_followup(app, by_leader):
     assert linked["status"] == "resolved" and linked["resolved_at"] == resolved.json()["resolved_at"]
     assert client.get(BASE + "/escalations", headers=kevin).json()["summary"]["outstanding"] == 0
     assert client.patch(esc_url + "/status", headers=kevin, json={"version":linked["version"],"status":"actioned"}).status_code == 409
+
+
+def test_only_kevin_whatsapp_contact_is_published(app):
+    client, _, _ = app
+    channels = client.get(BASE + "/contacts").json()
+    assert set(channels) == {"Eskom"}
+    assert channels["Eskom"]["url"] == "https://wa.me/27860037566"
+    assert channels["Eskom"]["whatsapp"] == "+27860037566"
+    assert "telephone" not in channels["Eskom"]
