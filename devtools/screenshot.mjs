@@ -83,6 +83,21 @@ const operationsLeader = `const root = '#operationsCalendarMount';` + serviceHel
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
+  'pho-account-phone': { vp: PHONE, hash: '#pho', waitFor: '#screenProvincialLogin.active',
+    actions: `const root = '#screenProvincialDashboard';` + serviceHelpers + `
+      document.getElementById('phoUsername').value = 'synthetic-viewer';
+      document.getElementById('phoPassword').value = 'synthetic-preview-only';
+      document.querySelector('#phoLoginForm button').click();
+      const period = await waitFor('#phoPeriod');
+      await expect('.pho-live-toolbar', 'Synthetic constituency records');
+      const labels = [...document.querySelectorAll('.pho-live-counts')].map(node => node.textContent);
+      period.value = 'all';
+      period.dispatchEvent(new Event('change', {bubbles:true}));
+      await waitFor('#phoPeriod');
+      if (document.getElementById('phoPeriod').value !== 'all') throw new Error('Period did not update');
+      const unchanged = [...document.querySelectorAll('.pho-live-counts')].every((node, index) => node.textContent === labels[index]);
+      if (!unchanged || !document.querySelector(root).textContent.includes('Lifetime totals')) throw new Error('Lifetime totals changed with the activity period');
+      return {individualLogin:true, syntheticLabel:true, activityPeriod:'all', lifetimeTotals:true};` },
   'pho-executive-desktop': { vp: DESKTOP, hash: '', waitFor: '#openProvincialDemo:not([hidden])',
     actions: `
       document.getElementById('openProvincialDemo').click();
@@ -190,7 +205,14 @@ export const SCENARIOS = {
       follow.requestSubmit();
       for (let i = 0; i < 50 && !document.querySelector(root + ' .sd-history')?.textContent.includes('Follow-up scheduled'); i++) await pause();
       await expect('.sd-history', 'Follow-up scheduled');
-      return {rosterPrefill: true, copyAndDraftDidNotConfirm: true, externalConfirmation: true, noReferenceRecorded: true, followUpScheduled: true};` },
+      const resolution = await waitFor(root + ' [data-form="issue-resolve"]');
+      resolution.closest('details').open = true;
+      set(resolution, 'source', 'Authority confirmed restoration');
+      resolution.requestSubmit();
+      for (let i = 0; i < 50 && document.querySelector(root + ' .sd-badge')?.textContent !== 'Resolved'; i++) await pause();
+      await expect('.sd-badge', 'Resolved');
+      if (document.querySelector(root + ' [data-form="issue-followup"]')) throw new Error('Resolved fault still offers follow-up');
+      return {rosterPrefill: true, copyAndDraftDidNotConfirm: true, externalConfirmation: true, noReferenceRecorded: true, followUpScheduled: true, resolved: true};` },
   'calendar-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: operationsLeader + `
       const tiles = document.querySelectorAll('.op-cell').length;

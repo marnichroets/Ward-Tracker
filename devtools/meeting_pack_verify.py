@@ -102,7 +102,7 @@ async def verify(name: str, args: dict) -> None:
                         rows[norm(r[0])] = norm(r[1] or "")
         total_key = next(key for key in rows if key.startswith("Total Activities"))
         check(f"{name} weekly pdf total", rows[total_key], str(pack["kpis"]["total"]))
-        check(f"{name} weekly pdf reporting", rows["Candidates Reporting"],
+        check(f"{name} weekly pdf reporting", rows["Councillors Reporting"],
               f"{pack['participation']['submitted']} / {pack['participation']['expected']}")
         check(f"{name} weekly pdf excludes manual capture", "Captured in Campaign Manager" in rows, False)
         if pack["kpis"]["planned"]:

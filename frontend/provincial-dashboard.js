@@ -89,6 +89,9 @@
       const data = await root.api('/api/pho/dashboard?preset=' + encodeURIComponent(preset || 'last_4_weeks'), {
         headers: {Authorization: 'Bearer ' + token}
       });
+      if (root.WARD_TRACKER_CONFIG?.environment === 'local-synthetic') {
+        data.scope = {...data.scope, notice: 'Synthetic constituency records for local testing.'};
+      }
       mount.innerHTML = dashboard.render(data);
       const period = root.document.getElementById('phoPeriod');
       period.value = preset || 'last_4_weeks';
