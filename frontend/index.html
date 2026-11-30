@@ -1035,8 +1035,9 @@
     </div>
 
     <section class="sd-entry" aria-labelledby="serviceHomeTitle">
-      <div><h2 id="serviceHomeTitle">Service Delivery</h2><p>Find where to report a fault or request an Eskom escalation.</p></div>
-      <button type="button" class="btn outline" id="serviceCouncillorOpen">Open reporting assistant</button>
+      <div><h2 id="serviceHomeTitle">Service Delivery</h2><p>Prepare a fault report, confirm contact and track follow-ups.</p></div>
+      <div class="sd-actions"><button type="button" class="btn outline" id="serviceCouncillorOpen">Open reporting assistant</button>
+        <button type="button" class="btn link" id="serviceCouncillorCalendar">Calendar</button></div>
     </section>
 
     <div class="homecampaigns">
@@ -1392,13 +1393,17 @@
     </div>
 
     <div class="card coordinator-report-card">
+      <div class="panel-title">Constituency calendar</div>
+      <div class="panel-subtitle">Activities, meetings and service delivery milestones.</div>
+      <button class="btn primary" id="operationsCalendarAdmin">Open constituency calendar</button>
+      <hr>
       <div class="panel-title">Ntsikana Canvassing Calendar</div>
       <div class="field" style="margin-bottom:8px;">
         <label for="calendarMonthPicker">Month</label>
         <input type="month" id="calendarMonthPicker">
       </div>
       <div class="panel-subtitle">Automatically generated from canvassing activities and campaign plans.</div>
-      <button class="btn primary" id="viewCalendarBtn">View Calendar</button>
+      <button class="btn outline" id="viewCalendarBtn">View Calendar</button>
       <button class="btn outline" id="downloadCalendarBtn">Download Excel</button>
     </div>
         </div>
@@ -1567,6 +1572,7 @@
           <button type="button" data-leader-jump="leaderDashboardView" aria-current="page">Overview</button>
           <button type="button" data-leader-jump="leaderCampaignSection">Campaigns</button>
           <button type="button" id="leaderNavService">Service Delivery</button>
+          <button type="button" id="leaderNavCalendar">Calendar</button>
           <button type="button" id="leaderNavReports">Reports</button>
           <button type="button" class="leader-nav-cta" id="leaderNavMeeting">Prepare Meeting</button>
         </nav>
@@ -1637,6 +1643,7 @@
         </nav>
         <p class="dash-summary" id="leaderSummary"></p>
         <div class="leader-kpis" id="leaderKpis"></div>
+        <section class="sd-entry" id="leaderIssueTotals" aria-label="Service delivery in the selected period" hidden></section>
 
         <div class="dash-grid dash-grid-2-1" id="leaderTrendRow">
           <section class="dash-card" id="leaderTrendWeeksSection" aria-labelledby="leaderTrendWeeksTitle">
@@ -1830,6 +1837,14 @@
     </div>
   </div>
 
+  <section class="screen" id="screenOperationsCalendar">
+    <header class="dash-appbar"><div class="dash-inner dash-appbar-row"><div class="dash-brand">
+      <img src="da-logo.png" alt="Democratic Alliance logo"><div>
+        <div class="dash-brand-title">Ntsikana Constituency</div><div class="dash-brand-sub">Ward Tracker</div>
+      </div></div></div></header>
+    <div id="operationsCalendarMount" class="dash-inner op-calendar"></div>
+    <dialog id="operationsCalendarDialog" class="sd-panel op-dialog" aria-labelledby="op-dialog-title"></dialog>
+  </section>
 </div>
 
 <script src="./week-dates.js"></script>
@@ -2185,7 +2200,7 @@ function show(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   $(id).classList.add('active');
   const wrap = document.querySelector('.wrap');
-  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin');
+  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenOperationsCalendar');
   if(wrap) wrap.classList.toggle('candwide', id==='screenWeek');
   // Charts size themselves to their container, which has no width while the
   // screen is hidden — redraw once it is actually on screen.
@@ -4490,6 +4505,16 @@ function renderLeadership(data){
   $('leaderClearFilters').hidden = !(leaderState.ward || leaderState.personId || leaderState.municipality);
   renderLeaderSummary(data);
   renderLeaderKpis(data);
+  const issueTotals = $('leaderIssueTotals');
+  if(issueTotals){
+    const service = data.service_issues, eskom = data.service_delivery;
+    issueTotals.hidden = !service && !eskom;
+    issueTotals.innerHTML = issueTotals.hidden ? '' : `<div><h2>Service delivery</h2><p>${service ?
+      `${service.reported} externally reported · ${service.verified} independently verified · ${service.drafts} awaiting reporting · ${service.resolved} resolved` : ''}
+      ${eskom ? `<br>${eskom.total} Eskom escalation requests submitted · ${eskom.outstanding} outstanding` : ''}</p></div>
+      <button type="button" class="btn outline" data-open-service>Open Service Delivery</button>`;
+    if(!issueTotals.hidden) issueTotals.querySelector('[data-open-service]').onclick = ()=>$('leaderNavService').click();
+  }
   renderLeaderCharts(data);
   renderLeaderMunicipalities(data);
   renderLeaderRecords(data);
@@ -5031,7 +5056,9 @@ function renderMeetingPreview(pack){
   slides.push(mpSlide(pack, 2, 'Executive summary', p.label,
     `<div class="mp-tiles">${pack.tiles.map(t=>`<div class="mp-tile"><span>${escapeHtml(t.label)}</span><b>${escapeHtml(t.value)}</b><i>${escapeHtml(t.note)}</i></div>`).join('')}</div>` +
     `<ul class="mp-list">${pack.summary.slice(0, 4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>` +
-    (pack.service_delivery ? `<p class="sd-meeting-summary">Eskom escalation requests · ${pack.service_delivery.total} submitted · ${pack.service_delivery.new} new · ${pack.service_delivery.actioned} actioned · ${pack.service_delivery.outstanding} outstanding · ${pack.service_delivery.resolved} resolved</p>` : '')));
+    (pack.service_delivery || pack.service_issues ? `<div class="sd-meeting-summary">
+      ${pack.service_issues ? `<div>Service delivery · ${pack.service_issues.reported} externally reported · ${pack.service_issues.verified} verified · ${pack.service_issues.drafts} awaiting external reporting · ${pack.service_issues.resolved} resolved</div>` : ''}
+      ${pack.service_delivery ? `<div>Eskom escalation requests · ${pack.service_delivery.total} submitted · ${pack.service_delivery.new} new · ${pack.service_delivery.actioned} actioned · ${pack.service_delivery.outstanding} outstanding · ${pack.service_delivery.resolved} resolved</div>` : ''}</div>` : '')));
   const inPeriod = pack.trend.filter(w=>w.in_period).length;
   slides.push(mpSlide(pack, 3, 'Activity trend', `${pack.trend.length} Monday–Sunday weeks · the last ${plural(inPeriod, 'week is', 'weeks are')} the reporting period`,
     `<div class="mp-cols"><div>${pack.trend.some(w=>w.total) ? mpBars(pack.trend, [['completed', 'Completed activities', '#2568AE'], ['planned', 'Planned (future date)', PLANNED]]) : mpEmpty('No activities recorded in these weeks.')}</div>` +
@@ -6560,7 +6587,8 @@ async function loadAdmin(){
   }
 }
 </script>
-<script src="./service-delivery-wizard.js"></script>
+<script src="./operations-calendar.js"></script>
+<script src="./service-issues.js"></script>
 <script src="./service-delivery.js"></script>
 </body>
 </html>

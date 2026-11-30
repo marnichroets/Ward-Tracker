@@ -31,6 +31,7 @@ import certifi
 import ssl
 
 from week_dates import (
+    SAST,
     DAY_LABELS,
     DAY_OFFSET,
     DAY_ORDER,
@@ -96,6 +97,8 @@ import people_directory
 import pdf_reports
 import activity_calendar
 import service_delivery
+import service_issues
+import operations_calendar
 from service_delivery_api import router_for as service_delivery_router
 
 
@@ -197,6 +200,8 @@ async def ensure_indexes():
     if service_delivery.enabled():
         await db[service_delivery.COLLECTION].create_index([("owner_id", 1), ("created_at", -1)])
         await db[service_delivery.COLLECTION].create_index("created_at")
+        await db[service_issues.COLLECTION].create_index([("owner_id", 1), ("created_at", -1)])
+        await db[service_issues.COLLECTION].create_index("reported_at")
 
 
 # ---------- Helpers ----------
@@ -1183,6 +1188,7 @@ async def require_admin_or_leader(authorization: Optional[str] = Header(None)):
 app.include_router(service_delivery_router(
     database=lambda: db, roster=lambda: roster_col, require_admin=require_admin,
     require_leader=require_leader, decode=decode_bearer_token, issue=make_role_token,
+    prepare_image=prepare_evidence_image, calendar_events=lambda start, end: operational_calendar_data(start, end),
 ))
 
 
@@ -1191,6 +1197,9 @@ async def add_service_report(report: dict, **filters) -> None:
         summary = await service_delivery.report_summary(db[service_delivery.COLLECTION], report["period"], **filters)
         if summary:
             report["service_delivery"] = summary
+        issues = await service_issues.report_summary(db[service_issues.COLLECTION], report["period"], **filters)
+        if issues:
+            report["service_issues"] = issues
 
 
 # ---------- Schemas ----------
@@ -2016,7 +2025,7 @@ async def leader_dashboard(
 ):
     entries, roster, campaigns = await leadership_dataset()
     try:
-        return leadership_reporting.build_dashboard(
+        dashboard = leadership_reporting.build_dashboard(
             entries,
             roster,
             campaigns,
@@ -2029,6 +2038,10 @@ async def leader_dashboard(
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    await add_service_report(dashboard, **{
+        field: dashboard["filters"].get(field) for field in ("ward", "person_id", "municipality")
+    })
+    return dashboard
 
 
 @app.get("/api/leader/ward-detail")
@@ -2994,6 +3007,87 @@ async def admin_calendar_export_xlsx(month_key: Optional[str] = None, _: bool = 
     )
 
 
+async def operational_calendar_data(start: str, end: str, manage_meetings: bool = False):
+    try:
+        first, last = operations_calendar.period(start, end)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    entries, _roster, campaigns = await leadership_dataset()
+    municipalities, names = await _roster_capture_context()
+    actual_wards = await _actual_wards_by_person()
+    calendar_now = service_delivery.now_utc().astimezone(SAST)
+    events = operations_calendar.activity_events(
+        entries, campaigns, names, municipalities, actual_wards, first, last, calendar_now.date(),
+        calendar_now.strftime("%H:%M"),
+    )
+    meetings = db[operations_calendar.MEETINGS].find({"day": {"$in": [
+        (first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)
+    ]}})
+    async for meeting in meetings:
+        if meeting["status"] == "cancelled":
+            continue
+        fields = {"meeting_id": str(meeting["_id"]), "version": meeting["version"]} if manage_meetings else {}
+        events.append(operations_calendar.calendar_fields(
+            f"meeting:{meeting['_id']}", "meeting", meeting["title"], date.fromisoformat(meeting["day"]),
+            meeting["time"], meeting["municipality"], status=meeting["status"], venue=meeting["venue"], **fields,
+        ))
+    if service_delivery.enabled():
+        issues = [doc async for doc in db[service_issues.COLLECTION].find({}, dict.fromkeys(
+            ("service", "municipality", "ward", "reported_at", "verified_at", "followup_at", "resolved_at"), 1,
+        ))]
+        escalations = [doc async for doc in db[service_delivery.COLLECTION].find({}, dict.fromkeys(
+            ("municipality", "ward", "created_at", "status", "actioned_at", "resolved_at", "issue_id"), 1,
+        ))]
+        events += operations_calendar.service_events(issues, escalations, first, last)
+    return {"events": operations_calendar.ordered(events)}
+
+
+@app.get("/api/admin/operations-calendar")
+async def admin_operations_calendar(start: str, end: str, response: Response, _: bool = Depends(require_admin)):
+    response.headers["Cache-Control"] = "no-store"
+    return await operational_calendar_data(start, end, manage_meetings=True)
+
+
+@app.get("/api/leader/operations-calendar")
+async def leader_operations_calendar(start: str, end: str, response: Response, _: bool = Depends(require_leader)):
+    response.headers["Cache-Control"] = "no-store"
+    return await operational_calendar_data(start, end)
+
+
+@app.post("/api/admin/operations-calendar/meetings", status_code=201)
+async def create_constituency_meeting(body: operations_calendar.MeetingCreate, _: bool = Depends(require_admin)):
+    try:
+        fields = operations_calendar.meeting_fields(body, sast_today())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    oid = ObjectId(hashlib.sha256(f"meeting:{body.request_id}".encode()).hexdigest()[:24])
+    meetings = db[operations_calendar.MEETINGS]
+    try:
+        await meetings.insert_one({**fields, "_id": oid, "version": 1})
+    except DuplicateKeyError:
+        pass  # A network retry points to the original meeting.
+    return {"id": str(oid)}
+
+
+@app.put("/api/admin/operations-calendar/meetings/{meeting_id}")
+async def update_constituency_meeting(
+    meeting_id: str, body: operations_calendar.MeetingChange, _: bool = Depends(require_admin),
+):
+    if not ObjectId.is_valid(meeting_id):
+        raise HTTPException(404, "Meeting not found.")
+    try:
+        fields = operations_calendar.meeting_fields(body, sast_today())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    updated = await db[operations_calendar.MEETINGS].find_one_and_update(
+        {"_id": ObjectId(meeting_id), "version": body.version},
+        {"$set": {**fields, "version": body.version + 1}}, return_document=True,
+    )
+    if not updated:
+        raise HTTPException(409, "This meeting changed. Refresh the calendar before editing it.")
+    return {"id": meeting_id}
+
+
 @app.get("/api/admin/export.csv")
 async def admin_export_csv(_: bool = Depends(require_admin)):
     cursor = entries_col.find({})
@@ -3085,6 +3179,11 @@ async def admin_export_xlsx(week_key: Optional[str] = None, _: bool = Depends(re
         )
         if summary:
             leadership_reporting.add_service_delivery_sheet(wb, summary)
+        issues = await service_issues.report_summary(
+            db[service_issues.COLLECTION], {"start_date": start.isoformat(), "end_date": end.isoformat()},
+        )
+        if issues:
+            leadership_reporting.add_service_issues_sheet(wb, issues)
 
     buf = io.BytesIO()
     wb.save(buf)

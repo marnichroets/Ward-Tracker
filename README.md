@@ -1,54 +1,80 @@
 
-# Ward-Tracker
+# Ward Tracker
 
 ## Service Delivery
 
-From **My weeks**, councillors can open the **Reporting assistant**. It explains
-where to report water and electricity faults. Municipal and water guidance is
-available without signing in or creating a record. For reticulation, the
-assistant asks the councillor to confirm the responsible authority or official.
+Open **Reporting Assistant** from **My weeks**. Choose water or electricity,
+review the prefilled municipality and councillor, and describe the fault.
+Copy the prepared message or open the authority's contact details to report the
+fault yourself. Save the issue as a draft if you still need to report it.
 
-Councillors report Eskom faults through Eskom’s WhatsApp chatbot on
-**0860 037 566**. For a fault that is still unresolved 72 hours after the
-original report, they can sign in and submit an escalation request to Kevin.
-The assistant directs immediate electrical hazards to external emergency
-reporting. The app records Eskom escalation requests and their status. All
-provider contact is carried out by a person.
+After contacting the authority, sign in and confirm the original reporting
+time, channel, and reference. Select **The authority provided no reference
+number** when applicable. Optional evidence accepts one JPEG, PNG or WebP
+image up to 4 MB. Follow-up notes, scheduling, and resolution stay with the
+issue. The original confirmed report stays in the record, and corrections
+can be documented through follow-up notes.
 
-Kevin opens **Service Delivery** in the leadership navigation to view the
-Eskom register, copy a summary, and mark a request as new, actioned or resolved.
-Outstanding includes new and actioned requests that are still unresolved.
-Weekly reports and Prepare Meeting include only aggregate Eskom request
-counts for the selected period. Meter numbers and other request details stay
-in authorised views.
+Kevin signs in to **Service Delivery** to see the issue overview. To record
+independent verification, enter the provider acknowledgement or other
+independent source you checked. Use **Eskom escalation queue** for requests
+that need intervention. A standard request needs a confirmed, unresolved
+Eskom WhatsApp report at least 72 hours old, with an Eskom reference, meter
+number, area, ward, municipality, and fault description. Record the external
+action in the queue after contacting Eskom. Immediate hazards go directly to
+external emergency reporting.
 
-### Synthetic preview
+## Constituency calendar
+
+Open **Calendar** in the leadership workspace or **Open constituency calendar**
+in coordinator Reports. Councillors can open it from the signed-in Service
+Delivery workspace. Use Day, Week, or Month and filter by event type,
+municipality, or status. Select an event for its details. Coordinators can
+schedule, reschedule, mark complete, or cancel meetings in the calendar.
+Activity and service events are derived from their underlying records.
+Calendar service events contain operational dates, categories, and status.
+The existing canvassing calendar and its Excel download are available in
+coordinator Reports.
+
+PHO Overview, the leadership weekly PDF, the leadership and coordinator
+workbooks, and Prepare Meeting use aggregate service counts. A confirmed
+report is counted by its SAST reporting date, resolutions by their SAST
+resolution date, and drafts by when they were captured. The Eskom figures
+count requests submitted in the reporting period using their current status.
+
+## Synthetic preview
 
 Run `python devtools/local_server.py` and open
-[localhost:8765](http://127.0.0.1:8765). Preview records are synthetic and reset
-when the server restarts.
+[localhost:8765](http://127.0.0.1:8765). Preview records reset when the server
+restarts.
 
 | Role | Local access |
 | --- | --- |
-| Councillor | Select **Ayanda Zondi**. Use `local-councillor-service-demo` for Eskom requests. |
-| Leadership | PIN `2222`, then `local-kevin-service-demo` in Service Delivery. |
-| Coordinator | PIN `1111`, then `local-provisioner-service-demo` to issue councillor codes. |
-
-Use these browser checks against the running synthetic preview.
+| Councillor | Choose **Ayanda Zondi** and use `local-councillor-service-demo` to save or view issues. |
+| Leadership / PHO | PIN `2222`, then `local-kevin-service-demo` to unlock Service Delivery. |
+| Coordinator | PIN `1111`, then `local-provisioner-service-demo` when issuing an access code. |
 
 ```powershell
-node devtools/screenshot.mjs service-dashboard-desktop service-escalation-tablet service-meeting-desktop service-submit-phone service-assistant-phone
+node devtools/screenshot.mjs service-dashboard-desktop service-escalation-tablet service-meeting-desktop calendar-desktop calendar-phone service-submit-phone service-assistant-phone
 ```
 
-### Rollout configuration
+## Rollout configuration
 
-For an approved rollout, configure `SERVICE_DELIVERY_LEADER_CODE_SHA256` and
+Configure `SERVICE_DELIVERY_LEADER_CODE_SHA256` and
 `SERVICE_DELIVERY_PROVISIONER_CODE_SHA256` with the hex SHA-256 digests of two
-separately generated high-entropy codes of at least 24 characters. Configure
-the leadership setting to enable the Eskom register. Coordinators issue and
-rotate individual councillor access codes in **Manage councillor list** using
-the provisioning code. Escalation sessions expire after eight hours. Rotating a
-councillor code or archiving a councillor ends their existing access.
+separately generated high-entropy codes of at least 24 characters. The
+leadership setting enables the issue service. Coordinators issue or rotate
+individual councillor codes in **Manage councillor list**. Sessions expire
+after eight hours, or earlier if a councillor's code is rotated or their
+roster access is archived.
 
-Eskom requests use the dedicated `eskom_escalation_requests` collection. This
-feature requires no data migration.
+The assistant includes publicly listed provider and municipal office channels.
+Constituency-approved directory entries can be configured with
+`SERVICE_DELIVERY_CONTACTS_JSON`, an object keyed by the exact authority name,
+with a `label` and an `https:`, `tel:`, or `mailto:` URL for each entry. Reticulation
+authority stays subject to local confirmation. Provider contact and independent
+verification are human steps.
+
+Service issues, escalation requests, and constituency meetings are stored in
+separate collections. Existing Eskom requests can remain unlinked to an issue.
+Calendar events and reports are generated when requested.

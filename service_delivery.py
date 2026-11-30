@@ -14,7 +14,7 @@ from week_dates import SAST
 WAIT = timedelta(hours=72)
 COLLECTION = "eskom_escalation_requests"
 EscalationStatus = Literal["new", "actioned", "resolved"]
-Short = Annotated[str, StringConstraints(min_length=1, max_length=120)]
+Short = Annotated[str, StringConstraints(min_length=1, max_length=160)]
 
 
 class EscalationInput(BaseModel):
@@ -55,6 +55,10 @@ def iso(value: datetime) -> str:
 
 def eligibility_time(instant: datetime) -> datetime:
     return instant.astimezone(timezone.utc) + WAIT
+
+
+def request_key(owner_id, reference: str) -> str:
+    return f"eskom:{owner_id}:{reference.strip().casefold()}"
 
 
 def escalation_fields(body: EscalationInput, now: datetime) -> dict:

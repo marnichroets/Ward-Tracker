@@ -17,11 +17,13 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from pymongo.errors import DuplicateKeyError
 
 import service_delivery as sd
+from leadership_reporting import municipality_from_text, safe_normalize_actual_ward_value
+from service_issues_api import register_issue_routes
 
 Code = Annotated[str, StringConstraints(min_length=24, max_length=128)]
 LIST_FIELDS = ("area", "ward", "municipality", "status", "created_at", "owner_name")
 DETAIL_FIELDS = (*LIST_FIELDS, "reported_at", "eligible_at", "reference", "meter", "description",
-                 "updated_at", "updated_by", "version")
+                 "updated_at", "updated_by", "version", "actioned_at", "resolved_at", "issue_id")
 
 
 class PrivateRoute(APIRoute):
@@ -32,7 +34,7 @@ class PrivateRoute(APIRoute):
             try:
                 response = await handle(request)
             except RequestValidationError:
-                response = JSONResponse({"detail": "Check the required fields and confirm the Eskom reporting details."}, status_code=422)
+                response = JSONResponse({"detail": "Check the required fields and reporting details."}, status_code=422)
             except HTTPException as exc:
                 response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
             response.headers["Cache-Control"] = "no-store"
@@ -75,7 +77,7 @@ def serialize(doc, fields):
     return {"id": str(doc["_id"]), **{key: doc.get(key) for key in fields}}
 
 
-def router_for(*, database, roster, require_admin, require_leader, decode, issue):
+def router_for(*, database, roster, require_admin, require_leader, decode, issue, prepare_image, calendar_events):
     async def require_enabled():
         if not sd.enabled():
             raise HTTPException(503, "Eskom escalation access has not been configured.")
@@ -107,7 +109,11 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
             credential = await credentials().find_one({"_id": owner})
             if (person and person.get("active") is not False and credential
                     and hmac.compare_digest(claims.get("credential_version", ""), credential["version"])):
-                return {"leader": False, "name": person["name"], "owner_id": owner, "slug": person["name_slug"]}
+                return {
+                    "leader": False, "name": person["name"], "owner_id": owner, "slug": person["name_slug"],
+                    "municipality": person.get("municipality") or municipality_from_text(person.get("ward")),
+                    "ward": safe_normalize_actual_ward_value(person.get("actual_ward") or person.get("ward")),
+                }
         raise HTTPException(401, "Your Eskom escalation session has ended. Sign in again.")
 
     async def scoped(escalation_id, actor):
@@ -164,8 +170,10 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
     async def create_escalation(body: Create, actor: dict = Depends(access)):
         if actor["leader"]:
             raise HTTPException(403, "Only councillors can submit Eskom escalation requests.")
-        request_id = ObjectId(digest(f"{actor['owner_id']}/{body.request_id}")[:24])
+        request_id = ObjectId(digest(sd.request_key(actor["owner_id"], body.escalation.reference))[:24])
         previous = await escalations().find_one({"_id": request_id, "owner_id": actor["owner_id"]})
+        if not previous:
+            previous = await escalations().find_one({"owner_id": actor["owner_id"], "reference": body.escalation.reference})
         if previous:
             return serialize(previous, DETAIL_FIELDS)
         now = sd.now_utc()
@@ -197,14 +205,26 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
             raise HTTPException(409, "This request changed. Reopen it before updating the status.")
         if body.status == doc["status"]:
             return serialize(doc, DETAIL_FIELDS)
+        stamp = sd.iso(sd.now_utc())
+        fields = {"status": body.status, "version": body.version + 1, "updated_at": stamp, "updated_by": actor["name"]}
+        if body.status == "actioned":
+            fields["actioned_at"] = stamp
+        if body.status == "resolved":
+            fields["resolved_at"] = stamp
+        else:
+            fields["resolved_at"] = None
         updated = await escalations().find_one_and_update(
             {"_id": doc["_id"], "version": body.version},
-            {"$set": {"status": body.status, "version": body.version + 1, "updated_at": sd.iso(sd.now_utc()),
-                      "updated_by": actor["name"]}},
+            {"$set": fields},
             return_document=True,
         )
         if updated is None:
             raise HTTPException(409, "This request changed. Reopen it before updating the status.")
         return serialize(updated, DETAIL_FIELDS)
 
+    @router.get("/calendar")
+    async def councillor_calendar(start: str, end: str, _: dict = Depends(access)):
+        return await calendar_events(start, end)
+
+    register_issue_routes(router, database=database, access=access, prepare_image=prepare_image, escalations=escalations)
     return router

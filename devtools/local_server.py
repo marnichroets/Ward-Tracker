@@ -56,6 +56,9 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from memory_db import MemoryCollection, MemoryDatabase, NoPhotoBucket  # noqa: E402
 import synthetic_data  # noqa: E402
 import service_delivery as service  # noqa: E402
+import service_issues  # noqa: E402
+import operations_calendar  # noqa: E402
+from week_dates import SAST  # noqa: E402
 
 LOCAL_CONFIG = (
     '<script>window.WARD_TRACKER_CONFIG = {apiBase: "", environment: "local-synthetic", '
@@ -79,6 +82,7 @@ def install_memory_store():
     main.activity_audit_col = MemoryCollection()
     main.evidence_bucket = NoPhotoBucket()
     install_eskom_escalations(main.roster_col.docs)
+    install_operational_demo(main.roster_col.docs)
     return data
 
 
@@ -117,6 +121,62 @@ def install_eskom_escalations(roster):
             "created_at": service.iso(created), "status": status, "version": 1,
             "updated_at": service.iso(created + timedelta(hours=4)) if status != "new" else None,
             "updated_by": "Kevin" if status != "new" else None,
+            "actioned_at": service.iso(created + timedelta(hours=4)) if status != "new" else None,
+            "resolved_at": service.iso(created + timedelta(hours=10)) if status == "resolved" else None,
+        })
+
+
+def install_operational_demo(roster):
+    from bson import ObjectId
+
+    now = service.now_utc()
+    councillor = next(person for person in roster if person["name_slug"] == "ayanda-zondi")
+    choices = [
+        ("Cedar Park", "water", "bulk", 0, None, False, None, None),
+        ("Willow Crossing", "electricity", "municipal", 2, 0, False, None, 1),
+        ("Palm Grove", "water", "reticulation", 4, 3, True, None, 2),
+        ("Hillview Extension", "electricity", "eskom", 5, 5, True, None, None),
+        ("Oakview", "water", "bulk", 2, 1, False, 0, None),
+    ]
+    for i, (area, kind, supply, age, reported, verified, resolved, followup) in enumerate(choices):
+        person = councillor if i < 2 else roster[i]
+        created = now - timedelta(days=age, hours=1)
+        municipality = "Amahlathi" if i % 2 == 0 else "Raymond Mhlaba"
+        actor = {"name": person["name"], "municipality": municipality}
+        issue = {
+            **service_issues.checked_fields(service_issues.IssueFields(
+                service=kind, supply=supply, area=area, municipality=municipality, ward=f"Ward {3 + i}",
+                description=f"{kind.title()} supply is interrupted near the synthetic community hall.",
+                authority="Synthetic water services office" if supply == "reticulation" else "",
+            ), actor),
+            "_id": ObjectId(), "owner_id": person["_id"], "owner_name": person["name"],
+            "owner_slug": person["name_slug"], "created_at": service.iso(created), "version": 1,
+            "history": [{"at": service.iso(created), "actor": person["name"], "type": "Draft saved", "note": ""}],
+        }
+        if reported is not None:
+            reported_at = service.iso(now - timedelta(days=reported, minutes=30))
+            issue.update(reported_at=reported_at, channel="whatsapp" if supply == "eskom" else "phone",
+                         official="", reference=f"DEMO-ISSUE-{i}" if supply == "eskom" else "",
+                         no_reference=supply != "eskom")
+            issue["history"].append({"at": reported_at, "actor": person["name"], "type": "External report confirmed by councillor", "note": ""})
+        if verified:
+            issue.update(verified_at=service.iso(now - timedelta(days=reported - 1)), verified_by="Kevin")
+            issue["history"].append({"at": issue["verified_at"], "actor": "Kevin", "type": "Independently verified",
+                                     "note": "Synthetic provider acknowledgement checked."})
+        if resolved is not None:
+            issue["resolved_at"] = service.iso(now - timedelta(days=resolved))
+            issue["history"].append({"at": issue["resolved_at"], "actor": person["name"], "type": "Issue resolved",
+                                     "note": "Supply restored in the synthetic demonstration."})
+        if followup is not None:
+            issue["followup_at"] = service.iso(now + timedelta(days=followup, hours=2))
+        main.db[service_issues.COLLECTION].docs.append(issue)
+    today = now.astimezone(SAST).date()
+    for title, days, status in [("Constituency operations meeting", 0, "planned"),
+                                ("Weekly councillor briefing", 2, "planned"),
+                                ("Service delivery review", -3, "completed")]:
+        main.db[operations_calendar.MEETINGS].docs.append({
+            "_id": ObjectId(), "version": 1, "title": title, "day": (today + timedelta(days=days)).isoformat(),
+            "time": "13:00", "venue": "Synthetic constituency office", "municipality": "", "status": status,
         })
 
 

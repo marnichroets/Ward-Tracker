@@ -2361,6 +2361,8 @@ def leadership_workbook_bytes(
     add_leadership_overview_sheets(wb, dashboard)
     if summary := dashboard.get("service_delivery"):
         add_service_delivery_sheet(wb, summary)
+    if issues := dashboard.get("service_issues"):
+        add_service_issues_sheet(wb, issues)
 
     buf = io.BytesIO()
     wb.save(buf)
@@ -2371,3 +2373,9 @@ def add_service_delivery_sheet(wb, summary: dict) -> None:
     from service_delivery import report_rows
 
     append_rows(wb.create_sheet("Eskom Escalations"), ["Requests submitted in this period", "Value"], report_rows(summary))
+
+
+def add_service_issues_sheet(wb, summary: dict) -> None:
+    from service_issues import report_rows
+
+    append_rows(wb.create_sheet("Service Delivery"), ["Service delivery measure", "Value"], report_rows(summary))

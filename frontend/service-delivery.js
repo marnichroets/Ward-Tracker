@@ -15,7 +15,7 @@
   const contexts = new Map();
 
   function reset(root) {
-    const ctx = {root, leader: root === leader, token: '', draft: null, filter: null};
+    const ctx = {root, leader: root === leader, token: '', issuePane: 'issues', filter: null};
     root.replaceChildren();
     contexts.set(root, ctx);
     return ctx;
@@ -39,8 +39,9 @@
     if (error) { el.tabIndex = -1; el.focus(); }
   }
 
+  const headers = (ctx) => ({Authorization: 'Bearer ' + ctx.token});
   const json = (ctx, route, method = 'GET', body) => api(path + route, {
-    method, headers: {Authorization: 'Bearer ' + ctx.token}, ...(body ? {body: JSON.stringify(body)} : {}),
+    method, headers: headers(ctx), ...(body ? {body: JSON.stringify(body)} : {}),
   });
 
   async function run(ctx, button, work) {
@@ -64,13 +65,13 @@
 
   function signIn(ctx, notice) {
     const id = `${ctx.root.id}-code`;
-    draw(ctx, ctx.leader ? 'Eskom escalation register' : 'Eskom escalation requests',
+    draw(ctx, 'Service Delivery',
       ctx.leader ? 'Ntsikana constituency' : 'Use your private access code to continue.',
-      `<form class="sd-panel sd-login" data-form="login"><h2>${ctx.leader ? 'Unlock the register' : 'Sign in to Eskom escalations'}</h2>
+      `<form class="sd-panel sd-login" data-form="login"><h2>${ctx.leader ? 'Unlock the service workspace' : 'Sign in to save and view issues'}</h2>
        <p>${ctx.leader ? 'Enter the separate leadership access code.' : 'Your coordinator issues this code privately.'}</p>
        <div class="field"><label for="${id}">Service access code</label><input id="${id}" name="code" type="password"
        required minlength="24" maxlength="128" autocomplete="off"></div><button class="btn primary">Sign in</button></form>`,
-      ctx.leader ? '' : action(ctx.draft ? 'review-return' : 'assistant', ctx.draft ? 'Back to review' : 'Back to assistant', 'link'));
+      ctx.leader ? '' : action(ctx.issueDraft ? 'draft-return' : 'issue-home', ctx.issueDraft ? 'Back to draft' : 'Back to assistant', 'link'));
     if (notice) notify(ctx, notice, true);
   }
 
@@ -80,10 +81,10 @@
       body: JSON.stringify({code: form.elements.code.value, ...(ctx.leader ? {} : {person_id: personId})}),
     });
     ctx.token = token;
-    if (ctx.draft) {
-      wizard.show(ctx);
-      notify(ctx, 'Signed in. Review the details and submit your request.');
-    } else await list(ctx);
+    if (ctx.issueDraft) return issues.saveDraft(ctx);
+    if (ctx.issuePane === 'calendar') return openCalendar(ctx);
+    if (ctx.issuePane === 'eskom') return list(ctx);
+    return issues.list(ctx);
   }
 
   const metrics = [
@@ -114,10 +115,11 @@
           <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape(row.ward)} · ${escape(row.municipality)} · ${escape(stamp(row.created_at))}</span></span>
           ${badge(row.status)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
           : '<p class="sd-empty">No escalation requests to show.</p>'}</section>`,
-      `${ctx.leader ? action('list', 'Refresh') : action('assistant', 'Reporting assistant', 'primary')}${action('lock', ctx.leader ? 'Lock register' : 'Sign out of requests', 'link')}`);
+      `${action('issues', ctx.leader ? 'Service overview' : 'My issues', 'outline')}${action('list', 'Refresh', 'link')}${action('lock', ctx.leader ? 'Lock register' : 'Sign out of requests', 'link')}`);
   }
 
   async function list(ctx) {
+    ctx.issuePane = 'eskom';
     ctx.data = await json(ctx, endpoint);
     ctx.detail = null;
     listing(ctx);
@@ -133,6 +135,7 @@
       ['Original WhatsApp report', stamp(row.reported_at)], ['72-hour threshold', stamp(row.eligible_at)],
       ['Affected area', row.area], ['Ward', row.ward], ['Municipality', row.municipality],
       ['Requested by', row.owner_name], ['Submitted to Kevin', stamp(row.created_at)], ['Register status', labels[row.status]],
+      ...(row.actioned_at ? [['Actioned externally', stamp(row.actioned_at)]] : []),
     ];
   }
 
@@ -164,26 +167,52 @@
     if (notice) notify(ctx, notice);
   }
 
-  async function save(ctx, body) {
-    if (!ctx.token) return signIn(ctx);
-    ctx.detail = await json(ctx, endpoint, 'POST', body);
-    ctx.draft = null;
-    detail(ctx, 'Escalation request sent to Kevin.');
-    window.scrollTo(0, 0);
+  async function copyText(ctx, text, announcement) {
+    try { await navigator.clipboard.writeText(text); notify(ctx, announcement); }
+    catch {
+      const target = ctx.root.querySelector('.sd-copy, .sd-message-copy');
+      target.hidden = false;
+      target.value = text;
+      target.focus();
+      target.select();
+      notify(ctx, 'Message selected. Use your device’s copy command.');
+    }
   }
 
-  const wizard = window.createServiceWizard({escape, action, draw, stamp, save, openRequests: requests});
+  async function raw(ctx, endpoint, method = 'GET', body) {
+    const response = await fetch(API_BASE + path + endpoint, {method, body, headers: headers(ctx), cache: 'no-store'});
+    if (response.ok) return response;
+    const result = await response.json().catch(() => ({}));
+    throw Object.assign(new Error('The evidence request failed.'), {status: response.status, detail: result.detail});
+  }
+
+  function openCalendar(ctx) {
+    const scope = ctx.leader ? 'leader' : 'councillor';
+    window.WardOperationsCalendar.open(scope, ctx.leader ? leaderHeaders : () => headers(ctx), () => {
+      if (ctx.leader) {
+        show('screenLeadership');
+        leaderDetailBack();
+        setLeaderNavCurrent(document.querySelector('[data-leader-jump="leaderDashboardView"]'));
+      } else {
+        show('screenServiceDelivery');
+        issues.list(ctx).catch((error) => notify(ctx, friendlyErrorMessage(error, 'Could not load issues.'), true));
+      }
+    });
+  }
+
+  const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn,
+    copy: copyText, raw, calendar: openCalendar});
+
   async function click(ctx, button) {
     const {sd, value} = button.dataset;
-    if (['start', 'requests', 'back', 'choose', 'check-time', 'review-edit', 'send'].includes(sd))
-      return wizard.control(ctx, sd, value);
+    if (sd === 'issues' || sd.startsWith('issue-')) return issues.click(ctx, button);
     switch (sd) {
-      case 'assistant': return wizard.open(ctx);
-      case 'review-return': return wizard.show(ctx);
+      case 'eskom-register': return requests(ctx);
+      case 'draft-return': return issues.draftForm(ctx);
       case 'list': await list(ctx); window.scrollTo(0, 0); return;
       case 'lock': {
         const unlocked = reset(ctx.root);
-        return unlocked.leader ? signIn(unlocked) : wizard.open(unlocked);
+        return unlocked.leader ? signIn(unlocked) : issues.open(unlocked);
       }
       case 'filter': case 'clear': {
         ctx.filter = sd === 'clear' ? null : value;
@@ -196,17 +225,15 @@
         detail(ctx);
         window.scrollTo(0, 0);
         return;
-      case 'copy': {
-        const box = ctx.root.querySelector('.sd-copy');
-        try { await navigator.clipboard.writeText(box.value); notify(ctx, 'Escalation summary copied.'); }
-        catch { box.focus(); box.select(); notify(ctx, 'Summary selected. Use your device’s copy command.'); }
-      }
+      case 'copy': return copyText(ctx, summary(ctx.detail), 'Escalation summary copied.');
     }
   }
 
   async function submit(ctx, form) {
     if (form.dataset.form === 'login') return logIn(ctx, form);
-    if (form.dataset.form === 'answer') return wizard.answer(ctx, form.elements.answer.value);
+    if (form.dataset.form?.startsWith('issue-')) return issues.formAction(ctx, form);
+    if (form.elements.status.value === 'actioned' && ctx.detail.status !== 'actioned' &&
+        !confirm('Confirm you have actioned this escalation externally.')) return;
     const {id, version} = ctx.detail;
     ctx.detail = await json(ctx, `${endpoint}/${id}/status`, 'PATCH', {status: form.elements.status.value, version});
     return detail(ctx, 'Escalation status updated.');
@@ -223,15 +250,27 @@
       const ctx = contexts.get(root);
       run(ctx, event.submitter, () => submit(ctx, event.target));
     });
+    root.addEventListener('change', (event) => {
+      if (['supply', 'hazard', 'municipality', 'authority'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
+        issues.change(contexts.get(root), event.target.form, event.target.name);
+      }
+    });
   }
 
   $('serviceCouncillorOpen').onclick = () => {
     show('screenServiceDelivery');
-    wizard.open(reset(councillor));
+    issues.open(reset(councillor));
+  };
+  $('serviceCouncillorCalendar').onclick = () => {
+    show('screenServiceDelivery');
+    const ctx = reset(councillor);
+    ctx.issuePane = 'calendar';
+    signIn(ctx);
   };
   $('serviceCouncillorBack').onclick = () => {
     const ctx = contexts.get(councillor);
-    if (ctx.busy || !wizard.canLeave(ctx)) return;
+    const unsaved = ctx.issueDraft && (ctx.issueDraft.description || $('sd-description')?.value);
+    if (ctx.busy || (unsaved && !confirm('Discard the unsaved draft changes?'))) return;
     reset(councillor);
     show('screenWeek');
     $('serviceCouncillorOpen').focus();
@@ -251,7 +290,10 @@
     if (!$('screenLeadership').classList.contains('active') && !leader.hidden) leader.hidden = true;
   }).observe($('screenLeadership'), {attributes: true, attributeFilter: ['class']});
   window.addEventListener('beforeunload', (event) => {
-    if (contexts.get(councillor).draft?.answers.meter) { event.preventDefault(); event.returnValue = true; }
+    const ctx = contexts.get(councillor);
+    if (ctx.issueDraft && (ctx.issueDraft.description || $('sd-description')?.value)) {
+      event.preventDefault(); event.returnValue = true;
+    }
   });
 
   const dialog = document.createElement('dialog');

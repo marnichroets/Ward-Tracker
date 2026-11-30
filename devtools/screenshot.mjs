@@ -47,42 +47,43 @@ const candidateSignIn = `
   await new Promise(r=>setTimeout(r,1500));`;
 
 const serviceHelpers = `
-  const pause = () => new Promise(resolve => setTimeout(resolve, 80));
+  const pause = () => new Promise(resolve => setTimeout(resolve, 90));
   const waitFor = async (selector) => {
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 70; i++) {
       const element = document.querySelector(selector);
       if (element) return element;
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await pause();
     }
-    throw new Error('Missing escalation UI: ' + selector + ' / ' + document.querySelector('.sd-message')?.textContent);
+    throw new Error('Missing UI: ' + selector + ' / ' + document.querySelector(root + ' h1')?.textContent +
+      ' / ' + document.querySelector(root + ' .sd-message, .op-notice')?.textContent);
   };
   const click = async (action, value) => {
     const button = await waitFor(root + ' [data-sd="' + action + '"]' + (value ? '[data-value="' + value + '"]' : ''));
     button.click();
     await pause();
   };
-  const answer = async (value) => {
-    const input = await waitFor(root + ' [data-form="answer"] [name="answer"]');
-    input.value = value;
-    input.form.requestSubmit();
-    await pause();
-  };
   const unlock = async (code) => {
     const form = await waitFor(root + ' [data-form="login"]');
+    await pause();
     form.elements.code.value = code;
     form.requestSubmit();
   };
   const expect = async (selector, fragment) => {
     const el = await waitFor(root + ' ' + selector);
-    if (!el.textContent.includes(fragment)) throw new Error('Expected ' + fragment + ' but saw ' + el.textContent);
-  };`;
+    if (!el.textContent.toLowerCase().includes(fragment.toLowerCase())) throw new Error('Expected ' + fragment + ' but saw ' + el.textContent);
+  };
+  const set = (form, name, value) => { form.elements[name].value = value; };
+  const localDateTime = (hours) => new Date(Date.now() + hours * 3600000 + 7200000).toISOString().slice(0, 16);`;
 const serviceLeader = `const root = '#leaderServiceView';` + serviceHelpers + `
   document.getElementById('leaderNavService').click();
   await unlock('local-kevin-service-demo');
   await waitFor(root + ' .sd-case-list');`;
 const serviceCouncillor = candidateSignIn + `const root = '#serviceCouncillorMount';` + serviceHelpers + `
   document.getElementById('serviceCouncillorOpen').click();
-  await waitFor(root + ' [data-value="water"]');`;
+  await waitFor(root + ' [data-sd="issue-service"]');`;
+const operationsLeader = `const root = '#operationsCalendarMount';` + serviceHelpers + `
+  document.getElementById('leaderNavCalendar').click();
+  await waitFor('#op-content .op-period');`;
 
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
@@ -90,94 +91,134 @@ export const SCENARIOS = {
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;
-      const metrics = document.querySelectorAll(root + ' .sd-kpis > *').length;
-      if (count < 8 || metrics !== 4) throw new Error('Unexpected Eskom register totals');
-      await expect('.sd-kpis', 'Outstanding escalations');
-      return {count, metrics};` },
+      if (count < 5) throw new Error('Missing seeded accountability issues');
+      await expect('.sd-kpis', 'Independently verified');
+      await expect('.sd-case-list', 'Awaiting external reporting');
+      return {count, separateEscalationQueue: !!document.querySelector(root + ' [data-sd="eskom-register"]')};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
+      await click('eskom-register');
       await click('filter', 'new');
       (await waitFor(root + ' .sd-row')).click();
       const summary = await waitFor(root + ' .sd-copy');
       if (!summary.value.includes('DEMO-REF-100') || !summary.value.includes('Customer meter number')) throw new Error('Incomplete summary');
       const form = await waitFor(root + ' [data-form="status"]');
       form.elements.status.value = 'actioned';
+      const previousConfirm = window.confirm;
+      window.confirm = () => true;
       form.requestSubmit();
+      window.confirm = previousConfirm;
       for (let i = 0; i < 50 && document.querySelector(root + ' .sd-badge')?.textContent !== 'Actioned'; i++) await pause();
       await expect('.sd-badge', 'Actioned');
+      await expect('.sd-details', 'Actioned externally');
       return {summaryReady: true, updatedStatus: 'actioned'};` },
   'service-meeting-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: `const root = '#leaderMeetingView';` + serviceHelpers + `
       document.getElementById('leaderNavMeeting').click();
       const summary = await waitFor('#meetingPreview .sd-meeting-summary');
       const slides = document.querySelectorAll('#meetingPreview .mp-slide').length;
-      if (slides !== 8 || !summary.textContent.includes('Eskom escalation requests')) throw new Error('Missing Eskom meeting summary');
+      if (slides !== 8 || !summary.textContent.includes('Eskom escalation requests') || !summary.textContent.includes('externally reported'))
+        throw new Error('Missing Service Delivery meeting summary');
       return {summary: summary.textContent.trim(), slides};` },
   'service-submit-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: serviceCouncillor + `
-      const original = (hours) => new Date(Date.now() - hours * 3600000 + 7200000).toISOString().slice(0, 16);
-      await click('choose', 'electricity');
-      await click('choose', 'no');
-      await click('choose', 'eskom');
-      await expect('.sd-question', '0860 037 566');
-      await click('choose', 'no');
-      await expect('.sd-guidance', 'Report the fault to Eskom first');
-      await click('back');
-      await click('choose', 'yes');
-      await click('choose', 'no');
-      await expect('.sd-guidance', 'The fault is resolved');
-      await click('back');
-      await click('choose', 'yes');
-      await answer(original(10));
-      await expect('.sd-guidance', 'The 72-hour window is still running');
-      if (document.querySelector(root + ' [data-sd="send"]')) throw new Error('Early escalation was offered');
-      await click('back');
-      await answer(original(96));
-      await answer('DEMO-SUBMIT-2026');
-      await answer('90000000001');
-      await answer('Synthetic Mobile Check');
-      await answer('Ward 7');
-      await answer('Amahlathi');
-      await answer('Supply interrupted at the community hall on Example Road.');
-      await click('review-edit', 'area');
-      await answer('Synthetic Mobile Follow-up');
-      await click('send');
+      await click('issue-service', 'water');
+      const draft = await waitFor(root + ' [data-form="issue-draft-form"]');
+      if (!draft.elements.municipality.value) throw new Error('Roster municipality was not prefilled');
+      draft.elements.supply.value = 'bulk';
+      draft.elements.supply.dispatchEvent(new Event('change', {bubbles:true}));
+      const prepared = await waitFor(root + ' [data-form="issue-draft-form"]');
+      set(prepared, 'area', 'Synthetic mobile water issue');
+      set(prepared, 'description', 'Water supply interruption at the synthetic community hall.');
+      await click('issue-copy-draft');
+      await expect('.sd-message', 'message');
+      if (document.querySelector(root + ' [data-form="issue-confirm"]')) throw new Error('Copy marked an issue reported');
+      prepared.requestSubmit();
       await unlock('local-councillor-service-demo');
-      await waitFor(root + ' [data-sd="send"]');
-      await click('send');
-      await expect('.sd-message', 'Escalation request sent to Kevin.');
-      await expect('h1', 'Synthetic Mobile Follow-up');
-      return {firstReportGuidance: true, resolvedFaultStopped: true, waitingPeriod: true, escalationSubmitted: true, correctedDuringReview: true};` },
+      const external = await waitFor(root + ' [data-form="issue-confirm"]');
+      await expect('.sd-badge', 'Awaiting external reporting');
+      set(external, 'reported', localDateTime(-1));
+      external.elements.no_reference.checked = true;
+      external.requestSubmit();
+      await waitFor(root + ' [data-form="issue-followup"]');
+      await expect('.sd-badge', 'Councillor-confirmed');
+      await expect('.sd-details', 'No reference provided');
+      const follow = await waitFor(root + ' [data-form="issue-followup"]');
+      follow.closest('details').open = true;
+      set(follow, 'note', 'Check with the authority tomorrow.');
+      set(follow, 'next', localDateTime(24));
+      follow.requestSubmit();
+      for (let i = 0; i < 50 && !document.querySelector(root + ' .sd-history')?.textContent.includes('Follow-up scheduled'); i++) await pause();
+      await expect('.sd-history', 'Follow-up scheduled');
+      return {rosterPrefill: true, copyAndDraftDidNotConfirm: true, externalConfirmation: true, noReferenceRecorded: true, followUpScheduled: true};` },
+  'calendar-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: operationsLeader + `
+      const tiles = document.querySelectorAll('.op-cell').length;
+      const count = document.querySelector('.op-period span').textContent;
+      if (tiles < 28 || count === '0 events') throw new Error('Calendar did not load operational records');
+      return {tiles, count};` },
+  'calendar-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: operationsLeader + `
+      (await waitFor('[data-cal="mode"][data-value="day"]')).click();
+      await waitFor('#op-content .op-agenda');
+      (await waitFor('[data-cal="mode"][data-value="week"]')).click();
+      await waitFor('#op-content .op-agenda');
+      const filter = document.getElementById('op-kind');
+      filter.value = 'meeting';
+      filter.dispatchEvent(new Event('change', {bubbles:true}));
+      const event = await waitFor('#op-content .op-meeting');
+      event.click();
+      await waitFor('#operationsCalendarDialog[open]');
+      if (!document.getElementById('op-dialog-title').textContent.includes('meeting') &&
+          !document.getElementById('op-dialog-title').textContent.includes('briefing')) throw new Error('Wrong event details');
+      return {dayView: true, weekView: true, filteredMeetings: true, eventDetail: true};` },
+  'calendar-meeting-desktop': { vp: DESKTOP, login: adminLogin, hash: '#admin', waitFor: '#screenAdmin.active #coordinatorActivitySummary',
+    actions: `const root = '#operationsCalendarMount';` + serviceHelpers + `
+      document.querySelector('[data-coord-tab="reports"]').click();
+      document.getElementById('operationsCalendarAdmin').click();
+      await waitFor('#op-content .op-period');
+      const currentDay = document.getElementById('op-date').value;
+      (await waitFor('[data-cal="meeting"]')).click();
+      const form = await waitFor('#operationsCalendarDialog form[data-request]');
+      set(form, 'title', 'Synthetic browser coordination meeting');
+      set(form, 'time', '10:15');
+      form.requestSubmit();
+      for (let i = 0; i < 50 && !rootElement().textContent.includes('Meeting saved.'); i++) await pause();
+      (await waitFor('[data-cal="mode"][data-value="day"]')).click();
+      const findMeeting = () => Array.from(document.querySelectorAll('.op-meeting')).find(item => item.textContent.includes('Synthetic browser coordination meeting'));
+      function rootElement(){ return document.querySelector(root); }
+      for (let i = 0; i < 60 && !findMeeting(); i++) await pause();
+      if (!findMeeting()) throw new Error('Created meeting did not appear');
+      findMeeting().click();
+      (await waitFor('[data-cal="edit-meeting"]')).click();
+      const edit = await waitFor('#operationsCalendarDialog form[data-request]');
+      const shifted = new Date(currentDay + 'T12:00:00Z');
+      shifted.setUTCDate(shifted.getUTCDate() + 1);
+      const newDay = shifted.toISOString().slice(0, 10);
+      set(edit, 'day', newDay);
+      edit.requestSubmit();
+      for (let i = 0; i < 60 && (document.getElementById('op-date').value !== newDay || !findMeeting()); i++) await pause();
+      if (document.getElementById('op-date').value !== newDay || !findMeeting()) throw new Error('Edited meeting did not move');
+      return {meetingCreated: true, rescheduledInCalendar: true};` },
   'service-assistant-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: serviceCouncillor + `
-      await click('choose', 'water');
-      await click('choose', 'bulk');
-      await expect('.sd-guidance', 'Amathole District Municipality');
-      await click('back');
-      await click('choose', 'water_unknown');
-      await expect('.sd-guidance', 'Confirm the water supply first');
-      await click('back');
-      await click('choose', 'reticulation');
-      await click('choose', 'no');
-      await expect('.sd-guidance', 'Confirm the responsible authority');
-      await click('back');
-      await click('choose', 'yes');
-      await answer('Synthetic water duty officer');
-      await expect('.sd-guidance', 'Synthetic water duty officer');
-      await click('start');
-      await click('choose', 'electricity');
-      await click('choose', 'yes');
-      await expect('.sd-danger', 'Report the immediate hazard now');
-      await click('back');
-      await click('choose', 'no');
-      await click('choose', 'electricity_unknown');
-      await expect('.sd-guidance', 'Confirm the electricity supplier');
-      await click('back');
-      await click('choose', 'municipal');
-      await expect('.sd-guidance', 'Contact the municipal electricity official');
-      if (performance.getEntriesByType('resource').some(entry => entry.name.includes('/api/service-delivery/')))
-        throw new Error('External guidance should not call the escalation API');
-      return {bulk: true, waterUnknown: true, reticulationConfirmation: true, electricityUnknown: true, municipal: true, immediateHazard: true, noEscalationApiCalls: true};` },
+      await click('issue-service', 'electricity');
+      const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+      form.elements.supply.value = 'municipal';
+      form.elements.supply.dispatchEvent(new Event('change', {bubbles:true}));
+      await expect('.sd-guidance', 'municipal electricity');
+      const municipal = await waitFor(root + ' [name="municipality"]');
+      const authority = await waitFor(root + ' [name="authority"]');
+      if (!municipal.value || !authority.value.includes(municipal.value)) throw new Error('Municipal routing was not populated');
+      const hazard = await waitFor(root + ' [name="hazard"]');
+      hazard.checked = true;
+      hazard.dispatchEvent(new Event('change', {bubbles:true}));
+      await expect('.sd-danger', 'Report the hazard immediately');
+      const updated = await waitFor(root + ' [name="hazard"]');
+      updated.checked = false;
+      updated.dispatchEvent(new Event('change', {bubbles:true}));
+      window.scrollTo(0, 0);
+      return {municipalGuidance: true, rosterPrefill: true, immediateHazard: true};` },
   'leader-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-laptop': { vp: LAPTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },

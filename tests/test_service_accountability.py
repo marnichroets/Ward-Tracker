@@ -1,0 +1,251 @@
+
+"""Isolated tests for the service issue journal and record-derived calendar."""
+import io
+from datetime import date, timedelta
+from uuid import uuid4
+
+from bson import ObjectId
+from openpyxl import load_workbook
+from pypdf import PdfReader
+
+from test_service_delivery import BASE, NOW, PRIVATE, METER, app, bearer, leader, sign_in  # noqa: F401
+
+import main
+import operations_calendar as cal
+import service_delivery as sd
+import service_issues as si
+
+
+def issue_input(**changes):
+    return {
+        "service": "water", "supply": "bulk", "area": "Synthetic farm", "description": PRIVATE,
+        "municipality": "Amahlathi", "ward": "Ward 4", **changes,
+    }
+
+
+def make_issue(client, owner, request_id=None, **fields):
+    response = client.post(BASE + "/issues", headers=owner, json={
+        **issue_input(**fields), "request_id": str(request_id or uuid4()),
+    })
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def confirmation(row, **changes):
+    return {"version": row["version"], "reported_at": (NOW - timedelta(hours=1)).isoformat(),
+            "channel": "phone", "no_reference": True, **changes}
+
+
+def events(client, auth, endpoint="/api/leader/operations-calendar", start="2026-11-23", end="2026-12-05"):
+    response = client.get(f"{endpoint}?start={start}&end={end}", headers=auth)
+    assert response.status_code == 200, response.text
+    assert response.headers.get("Cache-Control") == "no-store"
+    return response.json()["events"]
+
+
+def test_draft_confirmation_and_independent_verification(app):
+    client, people, store = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    request_id = uuid4()
+    draft = make_issue(client, own, request_id)
+    assert draft["authority"] == "Amathole District Municipality"
+    assert make_issue(client, own, request_id)["id"] == draft["id"]
+    assert len(store[si.COLLECTION].docs) == 1
+    assert not draft["reported_at"] and draft["history"][0]["type"] == "Draft saved"
+    assert client.get(BASE + "/contacts").status_code == 200
+    assert client.get(BASE + "/issues", headers=kevin).json()["summary"]["reported"] == 0
+    url = f"{BASE}/issues/{draft['id']}"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=other).status_code == 404
+    assert client.post(url + "/verify", headers=kevin, json={"version": 1, "source": "Source"}).status_code == 409
+    assert client.post(url + "/confirm", headers=kevin, json=confirmation(draft)).status_code == 403
+    assert client.post(url + "/confirm", headers=own, json=confirmation(draft, no_reference=False)).status_code == 422
+    assert client.post(url + "/confirm", headers=own, json=confirmation(
+        draft, reported_at=(NOW + timedelta(minutes=10)).isoformat(),
+    )).status_code == 422
+    reported = client.post(url + "/confirm", headers=own, json=confirmation(draft)).json()
+    assert reported["no_reference"] and not reported["verified_at"]
+    assert client.post(url + "/confirm", headers=own, json=confirmation(draft)).json()["version"] == reported["version"]
+    assert client.post(url + "/verify", headers=own, json={"version": reported["version"], "source": "Source"}).status_code == 403
+    verified = client.post(url + "/verify", headers=kevin, json={
+        "version": reported["version"], "source": "Confidential provider acknowledgement viewed.",
+    }).json()
+    assert verified["verified_by"] == "Kevin"
+    assert verified["history"][-1]["type"] == "Independently verified"
+    listing = client.get(BASE + "/issues", headers=kevin).json()
+    assert listing["summary"] == {"captured": 1, "drafts": 0, "reported": 1, "verified": 1, "councillor_confirmed": 0, "resolved": 0}
+    assert PRIVATE not in str(listing)
+
+
+def test_reticulation_requires_confirmation_and_evidence_is_private(app):
+    from PIL import Image
+
+    client, people, _ = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    draft = make_issue(client, own, supply="reticulation")
+    url = f"{BASE}/issues/{draft['id']}"
+    assert client.post(url + "/confirm", headers=own, json=confirmation(draft)).status_code == 422
+    approved = client.put(url, headers=own, json={
+        **issue_input(supply="reticulation", authority="Confirmed provider"), "version": draft["version"],
+    }).json()
+    assert approved["authority"] == "Confirmed provider"
+    stream = io.BytesIO()
+    Image.new("RGB", (12, 12), color="blue").save(stream, format="PNG")
+    assert client.put(url + "/evidence", headers=other, content=stream.getvalue()).status_code == 404
+    assert client.put(url + "/evidence", headers=own, content=b"<svg>").status_code == 400
+    uploaded = client.put(url + "/evidence", headers=own, content=stream.getvalue())
+    assert uploaded.status_code == 200 and uploaded.json()["has_evidence"]
+    assert client.get(url + "/evidence", headers=other).status_code == 404
+    downloaded = client.get(url + "/evidence", headers=kevin)
+    assert downloaded.status_code == 200 and downloaded.headers["Cache-Control"] == "no-store"
+    assert Image.open(io.BytesIO(downloaded.content)).size == (12, 12)
+    assert client.put(url + "/evidence", headers=own, content=stream.getvalue()).status_code == 409
+
+
+def test_calendar_tracks_reporting_followup_and_resolution_without_customer_fields(app):
+    client, people, _ = app
+    owner, kevin = sign_in(client, people[0]), leader(client)
+    legacy = bearer(main.make_leader_token())
+    draft = make_issue(client, owner, area=METER, description=PRIVATE)
+    url = f"{BASE}/issues/{draft['id']}"
+    assert not events(client, legacy)
+    reported = client.post(url + "/confirm", headers=owner, json=confirmation(draft)).json()
+    slots = events(client, legacy)
+    assert [row["kind"] for row in slots] == ["report"]
+    assert slots[0]["status"] == "councillor confirmed"
+    assert METER not in str(slots) and PRIVATE not in str(slots)
+    schedule = client.post(url + "/follow-up", headers=owner, json={
+        "version": reported["version"], "note": PRIVATE, "next_at": (NOW + timedelta(days=1)).isoformat(),
+    }).json()
+    later = client.post(url + "/follow-up", headers=owner, json={
+        "version": schedule["version"], "note": "Rescheduled", "next_at": (NOW + timedelta(days=3)).isoformat(),
+    }).json()
+    updated = events(client, owner, BASE + "/calendar")
+    assert sorted(row["kind"] for row in updated) == ["followup", "report"]
+    assert next(row["day"] for row in updated if row["kind"] == "followup") == "2026-12-02"
+    assert PRIVATE not in str(updated)
+    verified = client.post(url + "/verify", headers=kevin, json={
+        "version": later["version"], "source": PRIVATE,
+    }).json()
+    resolution = client.post(url + "/resolve", headers=owner, json={
+        "version": verified["version"], "note": "Provider restored service.",
+    })
+    assert resolution.status_code == 200
+    remaining = events(client, legacy)
+    assert sorted(row["kind"] for row in remaining) == ["report", "resolution"]
+    assert next(row["status"] for row in remaining if row["kind"] == "report") == "independently verified"
+    assert PRIVATE not in str(remaining)
+    assert client.get("/api/leader/operations-calendar?start=2026-11-01&end=2026-12-31", headers=legacy).status_code == 400
+    assert client.get("/api/leader/operations-calendar?start=2026-11-29&end=2026-11-29").status_code == 401
+
+
+def test_linked_eskom_threshold_deduplication_and_action_event(app, monkeypatch):
+    client, people, store = app
+    own, kevin = sign_in(client, people[0]), leader(client)
+    legacy = bearer(main.make_leader_token())
+    row = make_issue(client, own, service="electricity", supply="eskom")
+    url = f"{BASE}/issues/{row['id']}"
+    data = {"meter": METER}
+    assert client.post(url + "/escalate", headers=own, json=data).status_code == 422
+    report = confirmation(row, channel="whatsapp", reference="DEMO-FRESH-1", no_reference=False)
+    assert client.post(url + "/confirm", headers=own, json=report).status_code == 200
+    assert client.post(url + "/escalate", headers=own, json=data).status_code == 422
+    when = NOW + timedelta(hours=71)
+    monkeypatch.setattr(sd, "now_utc", lambda: when)
+    request = client.post(url + "/escalate", headers=own, json=data)
+    assert request.status_code == 201, request.text
+    esc_id = request.json()["id"]
+    assert client.post(url + "/escalate", headers=own, json=data).json()["id"] == esc_id
+    duplicate = client.post(BASE + "/escalations", headers=own, json={
+        "request_id": str(uuid4()), "escalation": {
+            "reported_at": report["reported_at"], "reference": "demo-fresh-1", "meter": METER, "area": row["area"],
+            "ward": row["ward"], "municipality": row["municipality"], "description": PRIVATE,
+            "whatsapp_confirmed": True, "unresolved": True, "immediate_hazard": False,
+        },
+    })
+    assert duplicate.json()["id"] == esc_id
+    assert len(store[sd.COLLECTION].docs) == 1
+    updated = client.patch(BASE + f"/escalations/{esc_id}/status", headers=kevin, json={"status": "actioned", "version": 1}).json()
+    assert updated["actioned_at"] == sd.iso(when)
+    slots = events(client, legacy, start="2026-11-29", end="2026-12-05")
+    assert sorted(row["kind"] for row in slots) == ["actioned", "escalation", "report"]
+    assert METER not in str(slots) and PRIVATE not in str(slots) and "DEMO-FRESH-1" not in str(slots)
+
+
+def test_eskom_reference_can_be_supplied_later_without_rewriting_original_report(app):
+    client, people, _ = app
+    own = sign_in(client, people[0])
+    draft = make_issue(client, own, service="electricity", supply="eskom", ward="")
+    url = f"{BASE}/issues/{draft['id']}"
+    report = confirmation(draft, channel="whatsapp", reported_at=(NOW - timedelta(days=4)).isoformat())
+    assert client.post(url + "/confirm", headers=own, json=report).status_code == 200
+    assert client.post(url + "/escalate", headers=own, json={"meter": METER}).status_code == 422
+    accepted = client.post(url + "/escalate", headers=own, json={"meter": METER, "reference": "LATE-REF", "ward": "Ward 4"})
+    assert accepted.status_code == 201, accepted.text
+    original = client.get(url, headers=own).json()
+    assert original["no_reference"] and not original["reference"]
+    assert original["escalation"]["id"] == accepted.json()["id"]
+
+
+def test_meeting_changes_update_constituency_calendar(app):
+    client, _, store = app
+    auth = bearer(main.make_admin_token())
+    url = "/api/admin/operations-calendar/meetings"
+    body = {"request_id": str(uuid4()), "title": "Synthetic Constituency Meeting", "day": "2026-11-29",
+            "time": "12:30", "municipality": "Amahlathi", "venue": "Hall"}
+    assert client.post(url, json=body).status_code == 401
+    first = client.post(url, headers=auth, json=body)
+    assert first.status_code == 201, first.text
+    mid = first.json()["id"]
+    assert client.post(url, headers=auth, json=body).json()["id"] == mid
+    assert len(store[cal.MEETINGS].docs) == 1
+    endpoint = "/api/admin/operations-calendar"
+    assert events(client, auth, endpoint)[0]["time"] == "12:30"
+    payload = {k: v for k, v in body.items() if k != "request_id"}
+    payload.update(day="2026-12-02", version=1)
+    assert client.put(f"{url}/{mid}", headers=auth, json=payload).status_code == 200
+    assert client.put(f"{url}/{mid}", headers=auth, json=payload).status_code == 409
+    assert len(events(client, auth, endpoint)) == 1 and events(client, auth, endpoint)[0]["day"] == "2026-12-02"
+    assert client.put(f"{url}/{mid}", headers=auth, json={**payload, "version": 2, "status": "cancelled"}).status_code == 200
+    assert not events(client, auth, endpoint)
+
+
+def test_materialized_activity_appears_once_and_calendar_respects_updates():
+    entry = {"id": str(ObjectId()), "name": "Councillor", "person_id": "one", "activity_date": "2026-11-29",
+             "type": "Stakeholder Meeting", "venue": "Clinic", "start_time": "09:00", "campaign_id": "cmp",
+             "campaign_link_source": "campaign_flow"}
+    campaign = {"id": "cmp", "person_id": "one", "municipality": "Amahlathi", "wards": ["Ward 4"],
+                "planned_activities": [{"date": "2026-11-29", "activity_type": "Stakeholder Meeting",
+                                       "time": "09:00", "area": "Clinic"}]}
+    start, end = date(2026, 11, 29), date(2026, 11, 30)
+    rows = cal.activity_events([entry], [campaign], {}, {}, {}, start, end, start)
+    assert len(rows) == 1 and rows[0]["status"] == "completed"
+    entry["activity_date"] = "2026-11-30"
+    updated = cal.activity_events([entry], [], {}, {}, {}, start, end, start)
+    assert updated[0]["day"] == "2026-11-30" and updated[0]["status"] == "planned"
+    assert cal.activity_events([entry], [], {}, {}, {}, start, end, end, "08:00")[0]["status"] == "planned"
+    assert cal.activity_events([entry], [], {}, {}, {}, start, end, end, "11:00")[0]["status"] == "completed"
+
+
+def test_pho_report_and_exports_count_confirmations_only(app):
+    client, people, _ = app
+    owner = sign_in(client, people[0])
+    draft = make_issue(client, owner)
+    reported = make_issue(client, owner, area="Another issue")
+    assert client.post(f"{BASE}/issues/{reported['id']}/confirm", headers=owner, json=confirmation(reported)).status_code == 200
+    legacy = bearer(main.make_leader_token())
+    period = "date_from=2026-11-23&date_to=2026-11-29"
+    data = client.get(f"/api/leader/dashboard?preset=custom&{period}", headers=legacy).json()
+    assert data["service_issues"] == {"captured": 2, "drafts": 1, "reported": 1, "verified": 0, "resolved": 0, "councillor_confirmed": 1}
+    assert PRIVATE not in str(data)
+    pdf = client.get(f"/api/leader/meeting-pack.pdf?{period}", headers=legacy)
+    pages = PdfReader(io.BytesIO(pdf.content)).pages
+    assert len(pages) == 8 and "1 externally reported" in pages[1].extract_text()
+    weekly = client.get(f"/api/leader/reports/weekly.pdf?preset=custom&{period}", headers=legacy)
+    content = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(weekly.content)).pages)
+    assert "Councillor-confirmed only" in content and PRIVATE not in content
+    xlsx = client.get(f"/api/leader/export.xlsx?preset=custom&{period}", headers=legacy)
+    workbook = load_workbook(io.BytesIO(xlsx.content), data_only=True)
+    metrics = dict(workbook["Service Delivery"].values)
+    assert metrics["Externally reported in period"] == 1
+    assert draft["id"] not in str(metrics)
