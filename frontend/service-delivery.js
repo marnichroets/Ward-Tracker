@@ -65,7 +65,7 @@
     }
   }
 
-  function signIn(ctx, notice) {
+  async function signIn(ctx, notice) {
     if (ctx.coordinator) {
       adminToken = null;
       localStorage.removeItem('adminToken');
