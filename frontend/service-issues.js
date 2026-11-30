@@ -14,7 +14,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     item.reported_at ? 'Councillor-confirmed' : 'Awaiting external reporting';
   const stateClass = (item) => item.resolved_at ? 'resolved' : !item.reported_at ? 'new' : 'actioned';
   const stateBadge = (item) => `<span class="sd-badge sd-${stateClass(item)}">${state(item)}</span>`;
-  const overviewButton = (ctx) => action('issues', ctx.leader ? 'Service overview' : 'My issues', 'link');
+  const overviewButton = (ctx) => action('issues', ctx.leader ? 'Service overview' : 'My reports', 'link');
   const kpis = [
     ['drafts', 'Awaiting external reporting'], ['reported', 'Externally reported'],
     ['verified', 'Independently verified'], ['resolved', 'Resolved issues'],
@@ -25,10 +25,10 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     ctx.issueDraft = null;
     ctx.issue = null;
     ctx.issuePane = 'issues';
-    draw(ctx, 'Report a fault', '',
+    draw(ctx, 'Service Delivery', 'Report a fault or follow up on an existing report.',
       `<section class="sd-panel sd-wizard sd-start"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
-       <div class="sd-choices">${action('issue-service', '<strong>Water</strong><small>Water supply or pipes</small><span aria-hidden="true">›</span>', 'outline', 'data-value="water"')}
-        ${action('issue-service', '<strong>Electricity</strong><small>Power supply or outages</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
+       <div class="sd-choices">${action('issue-service', '<strong>Water</strong><small>Water outage, burst pipe or supply problem</small><span aria-hidden="true">›</span>', 'outline', 'data-value="water"')}
+        ${action('issue-service', '<strong>Electricity</strong><small>Eskom or municipal electricity fault</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
         <p class="sd-safety-note">Find the right contact and report directly to the authority.</p>
         <div class="sd-start-links">${overviewButton(ctx)}${action('issue-contacts', 'Reporting contacts', 'link')}</div></section>`);
   }
@@ -46,7 +46,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     return {
       service: draft.service, supply, municipality, ward: data.get('ward').trim(),
       authority: fixed[supply] || authority,
-      area: data.get('area').trim(), description: data.get('description').trim(), hazard: Boolean(draft.hazard),
+      area: data.get('area').trim(), description: data.get('description').trim(), hazard: draft.service === 'electricity' && Boolean(data.get('hazard')),
     };
   }
 
@@ -157,11 +157,11 @@ function reviewContact(ctx, row) {
       <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority (if known)</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${locked ? 'readonly' : ''}></div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
       <div class="sd-approved-link" ${ctx.token || !d.authority || d.supply==='eskom'?'hidden':''}>${action('issue-draft-contacts', 'View approved contacts', 'link')}</div>
-      ${d.service === 'electricity' ? '<p class="sd-safety-note">For electrical hazards, keep clear and report immediately to the responsible provider or emergency services.</p>' : ''}
-      <div class="sd-form-divider"><h2>Fault details</h2></div>
+      ${d.service === 'electricity' ? `<label class="sd-check"><input name="hazard" type="checkbox" ${d.hazard?'checked':''}>Immediate electrical danger (e.g. exposed live wires)</label><p class="sd-safety-note">Keep clear and report immediately to the responsible provider or emergency services. Do not wait for escalation.</p>` : ''}
+      <div class="sd-form-divider"><h2>Fault details</h2><p>Enter the location and describe the problem. Then copy the message and contact the authority directly.</p></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area)}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description)}</textarea></div>
-      <div class="sd-actions sd-report-actions"><button class="btn primary">Save draft</button>${action('issue-copy-draft', 'Copy message')}</div>
+      <div class="sd-actions sd-report-actions"><button class="btn primary">Save report details</button>${action('issue-copy-draft', 'Copy reporting message')}</div>
       <p class="sd-safety-note">Saving a draft does not report the fault. Confirm after contacting the authority.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
@@ -221,6 +221,10 @@ function reviewContact(ctx, row) {
     ctx.issue = null;
     ctx.issuePane = 'issues';
     ctx.issueData = await json(ctx, prefix);
+    if(ctx.leader) {
+      ctx.eskomSummary = null;
+      try { ctx.eskomSummary = (await json(ctx, '/escalations')).summary; } catch { /* Keep oversight available if escalation queue fails. */ }
+    }
     listing(ctx);
   }
 
@@ -255,7 +259,7 @@ function reviewContact(ctx, row) {
     const records = matchingIssues(result.issues,key,ctx.issueQuery);
     draw(ctx, ctx.leader ? 'Service delivery overview' : 'My service delivery issues',
       ctx.leader ? 'Constituency oversight and reporting accountability.' : 'Confirm reports you have made and keep track of follow-ups.',
-      `${filters(ctx, result)}${ctx.leader ? '<p class="sd-safety-note">Totals cover the full register. Only the Eskom escalation queue requires leadership action.</p>' : ''}${searchControls(ctx,result.issues)}<section class="sd-panel sd-case-list">
+      `${ctx.leader ? `<section class="sd-panel sd-eskom-priority"><div><h2>Eskom escalations</h2><p>${ctx.eskomSummary ? `<strong>${ctx.eskomSummary.new} awaiting action</strong> · ${ctx.eskomSummary.actioned} actioned, still open · ${ctx.eskomSummary.resolved} resolved` : 'Open the queue to check requests.'}</p><p>Review requests and contact Eskom directly.</p></div>${action('eskom-register','Open Eskom escalation queue','primary')}</section>` : ''}${filters(ctx, result)}${ctx.leader ? '<p class="sd-safety-note">General service reporting is for oversight. Eskom escalation requests require leadership action.</p>' : ''}${searchControls(ctx,result.issues)}<section class="sd-panel sd-case-list">
       <div class="sd-case-heading"><h2 tabindex="-1" id="sd-issue-list">${kpis.find(([id]) => id === key)?.[1] || 'All issues'}</h2>
       ${key ? action('issue-filter', 'Show all', 'link', 'data-value=""') : ''}</div>
       <p>${records.length} ${records.length === 1 ? 'issue' : 'issues'}</p>
@@ -264,7 +268,7 @@ function reviewContact(ctx, row) {
       <span>${kind(row)}${row.municipality ? ` · ${escape(row.municipality)}` : ''}${ctx.leader ? ` · ${escape(row.owner_name)}` : ''}</span></span>
       ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>` : '<p class="sd-empty">No issues match this view.</p>'}</section>`,
       `${ctx.leader ? action('eskom-register', 'Eskom escalation queue', 'primary') : action('issue-home', 'Report a fault', 'primary')}
-      ${action('inventory', 'Inventory', 'outline')}${action('issue-contacts', 'Reporting contacts', 'outline')}${ctx.leader ? '' : action('lock', 'Sign out of service delivery', 'link')}`);
+      ${ctx.leader ? action('inventory', 'Inventory', 'outline') : ''}${action('issue-contacts', 'Reporting contacts', 'outline')}${ctx.leader ? '' : action('lock', 'Sign out of service delivery', 'link')}`);
   }
 
   function confirmation(row) {
@@ -293,6 +297,7 @@ function reviewContact(ctx, row) {
   function escalation(row) {
     if (row.supply !== 'eskom' || row.hazard || !row.reported_at || row.resolved_at) return '';
     if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>Request submitted to Kevin. Status: ${escape(row.escalation.status)}.</p></section>`;
+    if(row.channel !== 'whatsapp') return '<section class="sd-panel"><h2>Eskom escalation</h2><p>The standard queue requires a confirmed Eskom WhatsApp report. Follow up directly with the provider for other reporting channels.</p></section>';
     const eligible = new Date(new Date(row.reported_at).getTime() + 72 * 3600000);
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
       ${new Date() < eligible
@@ -302,7 +307,7 @@ function reviewContact(ctx, row) {
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
         <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false"></div>
-        <button class="btn primary">Send escalation request to Kevin</button></form>`}</section>`;
+        <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Send escalation request to Kevin</button></form>`}</section>`;
   }
 
   function issueDetail(ctx, notice) {
@@ -425,7 +430,7 @@ function reviewContact(ctx, row) {
           return open(ctx);
         case 'issue-service':
           await directory(ctx);
-          ctx.issueDraft = {service: value, supply: 'unknown', authority: '', municipality: personArea.municipality || '',
+          ctx.issueDraft = {service: value, supply: 'unknown', authority: '', hazard: false, municipality: personArea.municipality || '',
             ward: personArea.ward || '', request_id: crypto.randomUUID()};
           return draftForm(ctx);
         case 'issues': return list(ctx);
