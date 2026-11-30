@@ -12,8 +12,7 @@ from pathlib import Path
 EXPECTED_SCREENS = {
     "landing-phone": "screenWho",
     "landing-desktop": "screenWho",
-    "pho-executive-desktop": "screenProvincialDemo",
-    "pho-executive-phone": "screenProvincialDemo",
+    "release-no-pho-phone": "screenWho",
     "inventory-executive-phone": "screenCoordinatorInventory",
     "service-assistant-phone": "screenServiceDelivery",
     "service-submit-phone": "screenServiceDelivery",

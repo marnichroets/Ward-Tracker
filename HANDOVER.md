@@ -1,5 +1,11 @@
 # Ward Tracker executive demo handover
 
+## Simplified Service Delivery review
+
+The current preview is [localhost:8776](http://127.0.0.1:8776/). Councillors open a single issue list and use one form to record the fault and, where applicable, its external reporting details. Kevin reviews one combined list, with Eskom requests and older unresolved Eskom issues prioritised. Both PHO entries and API routes are disabled for this release. Prior acceptance notes describing PHO access or the separate escalation view are historical.
+
+Restart locally with `$env:WARD_TRACKER_LOCAL_PORT='8776'; python -u devtools/local_server.py`. The synthetic coordinator PIN is 1111 and Kevin's PIN is 2222. No production records or configuration were changed.
+
 ## Current development handover
 
 Phase 3 continues on `codex/pho-phase2` from `64dcaca`. The workflow matrix, test totals, evidence locations, run instructions and remaining work are in [Phase 3 acceptance](PHASE3_ACCEPTANCE.md). GitHub publication is pending verification that this branch can be published without a Vercel deployment. The entries below describe earlier branches and decisions.

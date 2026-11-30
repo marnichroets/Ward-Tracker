@@ -1,57 +1,60 @@
-const assert=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path');
-const window={};
-class FakeFormData { constructor(form){this.form=form} get(key){return this.form[key]??''} }
-new Function('window','FormData',fs.readFileSync(path.join(__dirname,'service-issues.js'),'utf8'))(window,FakeFormData);
-const {model,authorityLocked}=window.createServiceIssues({});
-const draft={service:'electricity',supply:'municipal',municipality:'Amahlathi',authority:'Amahlathi Local Municipality',hazard:false};
-const fields={supply:'municipal',municipality:'Raymond Mhlaba',authority:draft.authority,ward:'Ward 2',area:'Demo village',description:'Power outage'};
-let next=model(draft,fields);
-assert.equal(next.authority,'Raymond Mhlaba Local Municipality');
-assert.equal(next.area,fields.area);
-assert.equal(next.description,fields.description);
-assert.ok(authorityLocked(next));
-next=model(next,{...fields,supply:'eskom',authority:next.authority});
-assert.equal(next.authority,'Eskom');
-assert.ok(authorityLocked(next));
-next=model(next,{...fields,supply:'unknown',authority:'Eskom'});
-assert.equal(next.authority,'');
-assert.ok(!authorityLocked(next));
-assert.equal(model(draft,fields).hazard,false);
-assert.equal(model({...draft,hazard:true},fields).hazard,false);
-assert.equal(model({...draft,service:'water'},{...fields,hazard:'on'}).hazard,false);
-console.log('Service draft routing and field preservation passed');
-const renderedElectricity = [];
-const electricityUi = window.createServiceIssues({escape:v=>String(v??''),action:(name,label)=>`<button data-action="${name}">${label}</button>`,draw:(ctx,title,subtitle,html)=>renderedElectricity.push({title,subtitle,html})});
-electricityUi.open({});
-const electricityStartMarkup = renderedElectricity.at(-1).html;
-assert.ok(electricityStartMarkup.includes('Power outage or electricity supply problem'));
-electricityUi.draftForm({issueDraft:{service:'electricity',supply:'unknown',authority:'',hazard:false,municipality:'Raymond Mhlaba',area:'Village',description:'Power is off'}});
-const electricityMarkup = renderedElectricity.at(-1).html;
-assert.ok(!electricityMarkup.includes('Immediate electrical danger'));
-assert.ok(!electricityMarkup.includes('exposed live wires'));
-assert.ok(!electricityMarkup.includes('Keep clear and report immediately'));
-assert.ok(!electricityMarkup.includes('name="hazard"'));
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const window = {};
+const source = path.join(__dirname, 'service-issues.js');
+new Function('window', fs.readFileSync(source, 'utf8'))(window);
 
+const initial = {service:'water', supply:'unknown', municipality:'Amahlathi', ward:'Ward 4', area:'Hall', description:'No water'};
+const elements = Object.fromEntries(Object.entries({
+  ...initial, authority:'', reported_external:'no', reported:'', channel:'phone', reference:'', meter:'',
+  no_reference:'', supplier_confirmed:'', hazard:'',
+}).map(([name,value]) => [name,{value,checked:false}]));
+const nodes = {};
+const form = {elements, querySelector(selector) { return nodes[selector] ||= {}; }};
+let markup = '';
+const ui = window.createServiceIssues({
+  escape: value => String(value ?? '').replaceAll('<','&lt;'),
+  action: (name,label) => `<button data-action="${name}">${label}</button>`,
+  draw: (_ctx,_title,_subtitle,windowMarkup) => { markup = windowMarkup; },
+});
+const ctx = {issue:initial, root:{querySelector:() => form}};
+ui.click(ctx,{dataset:{sd:'issue-edit'}}).catch(error => { console.error(error); process.exitCode = 1; });
+assert.ok(markup.includes('Save issue'));
+assert.ok(markup.includes('Reported to the authority?'));
+assert.ok(markup.includes('Attach evidence (optional)'));
+assert.ok(!markup.includes('issue-copy'));
+assert.equal(nodes['.sd-report-fields'].hidden,true);
+assert.match(nodes['.sd-routing-live'].innerHTML,/bulk supply or local pipes/);
 
-const {routing}=window.createServiceIssues({escape:v=>String(v??'')});
-for(const [issue,expected] of [
- [{service:'electricity',supply:'unknown',municipality:'Raymond Mhlaba'},['electricity bill','select that supplier']],
- [{service:'electricity',supply:'municipal',municipality:'Raymond Mhlaba',authority:'Raymond Mhlaba Local Municipality'},['municipal electricity official','Raymond Mhlaba']],
- [{service:'electricity',supply:'eskom',authority:'Eskom'},['https://wa.me/27860037566','0860 037 566','72 hours']],
- [{service:'water',supply:'bulk',authority:'Amathole District Municipality'},['Amathole District Municipality']],
- [{service:'water',supply:'reticulation'},['Amathole District Municipality','Raymond Mhlaba Local Municipality']],
- [{service:'electricity',supply:'eskom',authority:'Eskom',hazard:true},['Immediate electrical danger','Do not wait 72 hours']]
-]){const markup=routing({},issue);for(const value of expected)assert.ok(markup.includes(value),value);assert.ok(!markup.includes('Use your constituency'));assert.ok(!markup.includes('tel:'));assert.ok(!markup.includes('undefined'));if(issue.supply!=='eskom')assert.ok(!markup.includes('href='));}
-assert.equal(model({service:'water',supply:'reticulation',municipality:'Raymond Mhlaba'},{...fields,supply:'reticulation',authority:'Raymond Mhlaba Local Municipality'}).authority,'Raymond Mhlaba Local Municipality');
-console.log('Kevin-approved guidance, supplier selection, and exclusive WhatsApp channel passed');
+elements.supply.value = 'bulk';
+ui.change(ctx,form,'supply');
+assert.equal(elements.authority.value,'Amathole District Municipality');
+assert.ok(nodes['.sd-authority-field'].hidden);
+elements.supply.value = 'reticulation';
+ui.change(ctx,form,'supply');
+assert.equal(elements.authority.value,'');
+assert.ok(!nodes['.sd-authority-field'].hidden);
 
-const rendered=[];
-const ui=window.createServiceIssues({escape:v=>String(v??'').replaceAll('<','&lt;'),action:(name,label)=>`<button data-action="${name}">${label}</button>`,draw:(ctx,title,subtitle,html)=>rendered.push({title,html})});
-for(const [draft,showsCopy] of [
- [{service:'water',supply:'unknown',authority:'',municipality:'Raymond Mhlaba',area:'Village',description:'No water'},false],
- [{service:'water',supply:'bulk',authority:'Amathole District Municipality',municipality:'Raymond Mhlaba',area:'Village',description:'No water'},true],
- [{service:'water',supply:'reticulation',authority:'',municipality:'Raymond Mhlaba',area:'Village',description:'Burst pipe'},false],
- [{service:'water',supply:'reticulation',authority:'Raymond Mhlaba Local Municipality',municipality:'Raymond Mhlaba',area:'Village',description:'Burst pipe'},true]
-]){ui.draftForm({issueDraft:draft});const html=rendered.at(-1).html;assert.equal(html.includes('data-action="issue-copy-draft"'),showsCopy);assert.ok(!html.includes('Copy message for authority'));if(showsCopy){assert.ok(html.includes('Copy report text'));assert.ok(html.includes('Paste it into your own message'));assert.ok(html.includes('app does not send it'));}else assert.ok(html.includes('Choose the correct supply and responsible authority'));}
-console.log('Copy-report action is explained and only appears after supplier/authority selection');
+elements.service.value = 'electricity';
+elements.supply.value = 'municipal';
+ui.change(ctx,form,'supply');
+assert.equal(elements.authority.value,'Amahlathi Local Municipality');
+assert.ok(elements.supplier_confirmed.required);
+assert.match(nodes['.sd-routing-live'].innerHTML,/municipal electricity official/);
+
+elements.supply.value = 'eskom';
+elements.reported_external.value = 'yes';
+ui.change(ctx,form,'supply');
+assert.equal(elements.channel.value,'whatsapp');
+assert.equal(elements.channel.disabled,true);
+assert.ok(!nodes['.sd-report-fields'].hidden);
+assert.match(nodes['.sd-routing-live'].innerHTML,/https:\/\/wa.me\/27860037566/);
+assert.match(nodes['.sd-routing-live'].innerHTML,/72 hours/);
+elements.hazard.checked = true;
+ui.change(ctx,form,'hazard');
+assert.match(nodes['.sd-routing-live'].innerHTML,/emergency services immediately/);
+assert.doesNotMatch(nodes['.sd-routing-live'].innerHTML,/72 hours/);
+assert.equal(elements.description.value,'No water');
+assert.equal(elements.area.value,'Hall');
+console.log('One-form routing, optional evidence and electricity safety passed');

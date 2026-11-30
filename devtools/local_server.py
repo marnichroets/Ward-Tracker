@@ -75,13 +75,6 @@ def install_memory_store():
     main.campaigns_col = MemoryCollection(data["campaigns"])
     main.activity_audit_col = MemoryCollection()
     main.evidence_bucket = NoPhotoBucket()
-    main.db["staff_accounts"].docs.append({
-        "username": "synthetic-viewer",
-        "display_name": "Synthetic PHO viewer",
-        "role": "pho_viewer",
-        "token_version": 1,
-        **main.staff_accounts.hash_password("synthetic-preview-only"),
-    })
     install_eskom_escalations(main.roster_col.docs)
     install_operational_demo(main.roster_col.docs)
     return data

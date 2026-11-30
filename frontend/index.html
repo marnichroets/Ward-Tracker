@@ -1001,8 +1001,6 @@
       </div>
       <button class="btn primary" id="whoContinue">Continue</button>
       <div class="status" id="whoStatus"></div>
-      <button type="button" class="btn outline pho-role-entry" id="openProvincialDemo" hidden><span><strong>Provincial Head Office</strong><small>Eastern Cape demonstration</small></span><span aria-hidden="true">›</span></button>
-      <button type="button" class="btn outline pho-role-entry" id="openProvincialLogin"><span><strong>Provincial Head Office</strong><small>Secure read-only access</small></span><span aria-hidden="true">›</span></button>
     </div>
   </div>
 
@@ -1052,7 +1050,7 @@
     <section class="home-tools" aria-labelledby="homeToolsTitle">
       <h2 id="homeToolsTitle">Your workspace</h2>
       <div class="home-tool-list">
-      <button type="button" id="serviceCouncillorOpen" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 21 11.5Z"/><path d="M10 9h6M10 13h4"/></svg></span><span class="home-tool-text"><strong>Service Delivery</strong><small>Report faults and track follow-ups</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
+      <button type="button" id="serviceCouncillorOpen" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 21 11.5Z"/><path d="M10 9h6M10 13h4"/></svg></span><span class="home-tool-text"><strong>Service Delivery</strong><small>Record faults and follow-ups</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
       </div>
     </section>
 
@@ -1863,28 +1861,6 @@
     </div>
   </div>
 
-  <section class="screen" id="screenProvincialLogin">
-    <button type="button" class="btn link" id="phoLoginBack">← Back to roles</button>
-    <div class="pho-live-login-card">
-      <div class="pho-live-eyebrow">Provincial Head Office</div>
-      <h1>Sign in</h1>
-      <p>Use your individually provisioned PHO account. This access is read-only.</p>
-      <form id="phoLoginForm" autocomplete="on">
-        <div class="field"><label for="phoUsername">Username</label><input id="phoUsername" name="username" type="text" required minlength="3" maxlength="64" autocomplete="username"></div>
-        <div class="field"><label for="phoPassword">Password</label><input id="phoPassword" name="password" type="password" required minlength="14" maxlength="256" autocomplete="current-password"></div>
-        <button type="submit" class="btn primary">Sign in</button>
-      </form>
-      <div class="status" id="phoLoginStatus" role="status" aria-live="polite"></div>
-    </div>
-  </section>
-  <section class="screen" id="screenProvincialDashboard">
-    <header class="pho-live-appbar"><div><div class="pho-live-eyebrow">Provincial Head Office</div><h1 id="phoDashboardTitle" tabindex="-1">Constituency overview</h1></div><button type="button" class="btn outline" id="phoLogout">Sign out</button></header>
-    <div id="phoLiveContent" class="pho-live-content"></div>
-  </section>
-  <section class="screen" id="screenProvincialDemo">
-    <button type="button" class="btn link" id="backProvincialDemo">← Back to roles</button>
-    <div id="provincialDemoContent"></div>
-  </section>
   <section class="screen" id="screenOperationsCalendar">
     <header class="dash-appbar"><div class="dash-inner dash-appbar-row"><div class="dash-brand">
       <img src="da-logo.png" alt="Democratic Alliance logo"><div>
@@ -2248,7 +2224,8 @@ function show(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   $(id).classList.add('active');
   const wrap = document.querySelector('.wrap');
-  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenCoordinatorInventory' || id==='screenOperationsCalendar' || id==='screenProvincialDemo' || id==='screenProvincialDashboard');
+  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenCoordinatorInventory' || id==='screenOperationsCalendar');
+  if(wrap) wrap.classList.toggle('service-wide', id==='screenServiceDelivery');
   if(wrap) wrap.classList.toggle('candwide', id==='screenWeek');
   // Charts size themselves to their container, which has no width while the
   // screen is hidden — redraw once it is actually on screen.
@@ -6655,7 +6632,5 @@ async function loadAdmin(){
 <script src="./service-issues.js"></script>
 <script src="./inventory.js"></script>
 <script src="./service-delivery.js"></script>
-<script src="./provincial-demo.js"></script>
-<script src="./provincial-dashboard.js"></script>
 </body>
 </html>

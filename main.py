@@ -1548,7 +1548,6 @@ def _record_pho_login_failure(key: str) -> None:
     PHO_LOGIN_FAILURES.setdefault(key, []).append(time.monotonic())
 
 
-@app.post("/api/pho/login")
 async def pho_login(body: PhoLoginRequest, request: Request):
     key = _pho_login_key(request)
     _check_pho_login_rate(key)
@@ -1584,7 +1583,6 @@ async def pho_login(body: PhoLoginRequest, request: Request):
     }
 
 
-@app.get("/api/pho/dashboard")
 async def pho_dashboard(preset: str = "last_4_weeks", _: dict = Depends(require_pho)):
     allowed_presets = {"this_week", "last_week", "last_4_weeks", "last_6_weeks", "all"}
     if preset not in allowed_presets:

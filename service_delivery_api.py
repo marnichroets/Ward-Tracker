@@ -132,13 +132,14 @@ def router_for(*, database, roster, require_admin, decode, issue, prepare_image,
     @router.get("/escalations")
     async def list_escalations(actor: dict = Depends(access)):
         query = {} if actor["leader"] else {"owner_id": actor["owner_id"]}
-        docs = [doc async for doc in escalations().find(query, dict.fromkeys((*LIST_FIELDS, "issue_id", "owner_id"), 1)).sort("created_at", -1)]
+        fields = (*LIST_FIELDS, "issue_id", "reported_at") if actor["leader"] else LIST_FIELDS
+        docs = [doc async for doc in escalations().find(query, dict.fromkeys((*fields, "issue_id", "owner_id"), 1)).sort("created_at", -1)]
         for doc in docs:
             linked = await linked_issue(doc)
             if linked and linked.get("resolved_at"):
                 await sync_resolved_escalation(escalations(), linked)
                 doc["status"] = "resolved"
-        result = {"requests": [serialize(doc, LIST_FIELDS) for doc in docs], "name": actor["name"]}
+        result = {"requests": [serialize(doc, fields) for doc in docs], "name": actor["name"]}
         if actor["leader"]:
             result["summary"] = sd.summarize(docs)
         return result

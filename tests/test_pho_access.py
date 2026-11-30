@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 os.environ.setdefault("MONGO_URI", "mongodb://127.0.0.1:1")
@@ -50,7 +51,13 @@ def pho_app(monkeypatch):
         "_id": ObjectId(), "status": "new", "reference": "ESKOM-PRIVATE-456",
         "meter": "METER-PRIVATE-123", "area": "Private Resident Address",
     })
-    with TestClient(main.app) as client:
+    # Keep exercising the dormant implementation without exposing these routes
+    # on the application shipped in this release.
+    retained = FastAPI()
+    retained.router.routes.extend(main.app.router.routes)
+    retained.add_api_route("/api/pho/login", main.pho_login, methods=["POST"])
+    retained.add_api_route("/api/pho/dashboard", main.pho_dashboard, methods=["GET"])
+    with TestClient(retained) as client:
         yield client, store, private_person
     main.PHO_LOGIN_FAILURES.clear()
 
@@ -59,6 +66,16 @@ def login(client):
     response = client.post("/api/pho/login", json={"username": "PHO.Viewer", "password": PASSWORD})
     assert response.status_code == 200, response.text
     return {"Authorization": "Bearer " + response.json()["token"]}
+
+
+def test_release_does_not_expose_pho_routes():
+    # Route absence is checked against the release app without database startup.
+    client = TestClient(main.app)
+    token = main.make_role_token("pho_viewer", sub="pho.viewer", token_version=1)
+    assert client.post("/api/pho/login", json={"username": "pho.viewer", "password": PASSWORD}).status_code == 404
+    assert client.get("/api/pho/dashboard", headers={"Authorization": "Bearer " + token}).status_code == 404
+    assert "/api/pho/login" not in main.app.openapi()["paths"]
+    assert "/api/pho/dashboard" not in main.app.openapi()["paths"]
 
 
 def test_password_hashes_are_salted_and_never_plaintext():

@@ -4,6 +4,19 @@
 .sd-entry h2,.sd-module h2{font-size:18px;line-height:1.25;margin:0;color:var(--navy-deep);text-wrap:balance}
 .sd-entry p,.sd-module p{margin:.45rem 0;color:#465b70;line-height:1.5}
 .sd-module{color:var(--navy-deep);overflow-wrap:anywhere}
+.wrap.service-wide{max-width:1160px}
+#leaderServiceView .sd-detail-grid,#serviceCouncillorMount .sd-detail-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.sd-record-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.sd-record-form [hidden]{display:none}
+.sd-record-form details,.sd-record-form>button{margin-top:12px}
+#serviceCouncillorMount summary,#leaderServiceView .sd-stack summary{min-height:44px;padding-block:10px;cursor:pointer}
+.sd-register-metrics{margin:0 0 16px}
+.sd-register-metrics>div{border:1px solid var(--line);border-radius:9px;background:#fff}
+.sd-register-metrics dt{font-size:13px;font-weight:700}
+.sd-register-metrics dd{margin:0;font-size:28px;font-weight:750}
+@media(max-width:680px){
+  #leaderServiceView .sd-detail-grid,#serviceCouncillorMount .sd-detail-grid,.sd-record-fields{grid-template-columns:minmax(0,1fr)}
+}
 .sd-module [tabindex="-1"]{scroll-margin-top:150px}
 .sd-module .btn,.sd-entry .btn,.sd-roster-actions button{min-height:44px;touch-action:manipulation}
 .sd-module .btn,.sd-entry .btn{width:auto}

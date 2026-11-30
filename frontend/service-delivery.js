@@ -16,7 +16,7 @@
   const contexts = new Map();
 
   function reset(root) {
-    const ctx = {root, leader: root === leader, coordinator: root === coordinator, token: '', issuePane: 'issues', filter: null};
+    const ctx = {root, leader: root === leader, coordinator: root === coordinator, token: ''};
     root.replaceChildren();
     contexts.set(root, ctx);
     return ctx;
@@ -77,9 +77,7 @@
       ctx.root.hidden = true;
       return openPin('leader');
     }
-    const title = ctx.issuePane === 'inventory' ? 'Inventory' : ctx.issuePane === 'contacts' || ctx.issuePane === 'draft-contacts' ? 'Reporting contacts' : 'Service delivery';
-    draw(ctx, title, '', '<p class="sd-loading">Connecting your councillor session…</p>',
-      !ctx.issueDraft ? '' : action('draft-return', 'Return to draft', 'link'));
+    if (!ctx.issueDraft) draw(ctx, 'Service Delivery', '', '<p class="sd-loading">Connecting your councillor session…</p>');
     if (!personId) {
       notify(ctx, 'Go back and select your councillor name first.', true);
       return;
@@ -99,72 +97,19 @@
       body: JSON.stringify({person_id: personId}),
     });
     ctx.token = token;
-    if (ctx.issuePane === 'draft-contacts') return issues.resumeDraftContacts(ctx);
-    if (ctx.issueDraft) return issues.saveDraft(ctx);
-    if (ctx.issuePane === 'contacts') return issues.openContacts(ctx);
-    if (ctx.issuePane === 'eskom') return list(ctx);
+    if (ctx.issueDraft) return notify(ctx, 'Session restored. Save the issue again to continue.');
     return issues.list(ctx);
-  }
-
-  const metrics = [
-    ['new', 'Awaiting your action'], ['actioned', 'Escalated · still open'],
-    ['outstanding', 'Outstanding escalations'], ['resolved', 'Resolved escalations'],
-  ];
-
-  function dashboard(ctx) {
-    return `<div class="sd-kpis">${metrics.map(([key, title]) =>
-      `<button type="button" class="sd-filter" data-sd="filter" data-value="${key}" aria-pressed="${ctx.filter === key}">
-       <span>${title}</span><strong>${ctx.data.summary[key]}</strong></button>`).join('')}</div>
-       <p class="sd-register-hint">Outstanding includes new requests and actioned escalations that remain unresolved.</p>`;
-  }
-
-  function listing(ctx) {
-    const id = `${ctx.root.id}-requests`;
-    const title = metrics.find(([key]) => key === ctx.filter)?.[1] || (ctx.leader ? 'All escalation requests' : 'Submitted requests');
-    const rows = ctx.data.requests.filter((row) =>
-      !ctx.filter || (ctx.filter === 'outstanding' ? row.status !== 'resolved' : row.status === ctx.filter));
-    draw(ctx, ctx.leader ? 'Eskom escalation register' : 'My Eskom requests',
-      ctx.leader ? 'Review and action councillor escalation requests.' : `Requests submitted by ${escape(ctx.data.name)}.`,
-      `${ctx.leader ? dashboard(ctx) : ''}
-       <section class="sd-panel sd-case-list" aria-labelledby="${id}">
-        <div class="sd-case-heading"><h2 id="${id}" tabindex="-1">${title}</h2>${ctx.filter ? action('clear', 'Show all', 'link') : ''}</div>
-        <p>${rows.length} ${rows.length === 1 ? 'request' : 'requests'}</p>
-        ${rows.length ? `<ul>${rows.map((row) => `<li><button type="button" class="sd-row" data-sd="detail" data-value="${escape(row.id)}">
-          <span class="sd-service-mark" aria-hidden="true">E</span>
-          <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape(row.ward)} · ${escape(row.municipality)} · ${escape(row.owner_name || '')} · ${escape(stamp(row.created_at))}</span></span>
-          ${badge(row.status)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
-          : '<p class="sd-empty">No escalation requests to show.</p>'}</section>`,
-      `${action('issues', ctx.leader ? 'Service overview' : 'My issues', 'outline')}${action('list', 'Refresh', 'link')}${ctx.leader ? '' : action('lock', 'Sign out of requests', 'link')}`);
-  }
-
-  async function list(ctx) {
-    ctx.issuePane = 'eskom';
-    ctx.data = await json(ctx, endpoint);
-    if (ctx.leader && ctx.filter === null && !ctx.queueOpened) ctx.filter = 'new';
-    ctx.queueOpened = true;
-    ctx.detail = null;
-    listing(ctx);
-  }
-
-  function requests(ctx) {
-    return ctx.token ? list(ctx) : signIn(ctx);
   }
 
   function facts(row) {
     return [
       ['Eskom reference', row.reference], ['Customer meter number', row.meter],
       ['Original WhatsApp report', stamp(row.reported_at)], ['72-hour threshold', stamp(row.eligible_at)],
+      ['Elapsed time', row.reported_at ? `${Math.max(0, Math.floor((Date.parse(row.resolved_at || new Date().toISOString()) - Date.parse(row.reported_at)) / 3600000))} h` : ''],
       ['Affected area', row.area], ['Ward', row.ward], ['Municipality', row.municipality],
       ['Requested by', row.owner_name], ['Submitted to Kevin', stamp(row.created_at)], ['Register status', labels[row.status]],
       ...(row.actioned_at ? [['Actioned externally', stamp(row.actioned_at)]] : []),
     ];
-  }
-
-  function summary(row) {
-    return [
-      'Eskom fault escalation request · Ntsikana Constituency', `Ward Tracker request ${row.id}`,
-      ...facts(row).map(([label, value]) => `${label}: ${value}`), `Fault description: ${row.description}`,
-    ].join('\n');
   }
 
   async function loadEscalationEvidence(ctx) {
@@ -188,37 +133,23 @@
       ${row.issue_id ? action('issue-detail','View original report','link',`data-value="${escape(row.issue_id)}"`) : ''}</section>`;
   }
 
-  function detail(ctx, notice) {
-    const row = ctx.detail;
-    const statusId = `${ctx.root.id}-status`;
-    draw(ctx, escape(row.area), `${escape(row.ward)} · ${escape(row.municipality)}`,
-      `<div class="sd-detail-grid"><section class="sd-panel"><div class="sd-case-heading">
-       <h2>Escalation report</h2>${badge(row.status)}</div><p class="sd-description">${escape(row.description)}</p>
-       <dl class="sd-details">${facts(row).map(([label, value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-       ${row.updated_at ? `<p>Last updated by ${escape(row.updated_by)} · ${escape(stamp(row.updated_at))}</p>` : ''}
-       ${ctx.leader ? `<form class="sd-inline-form" data-form="status"><div class="field">
-         <label for="${statusId}">Escalation status</label><select id="${statusId}" name="status">
-         ${Object.entries(labels).filter(([key])=>!row.issue_id || key!=='resolved' || row.status==='resolved').filter(([key])=>row.status!=='resolved' || !row.issue_id || key==='resolved').map(([key, label]) => `<option value="${key}" ${key === row.status ? 'selected' : ''}>${label}</option>`).join('')}
-         </select></div><button class="btn outline">Save status</button></form>${row.issue_id && row.status!=='resolved'?action('issue-detail','Confirm fault resolved','outline',`data-value="${escape(row.issue_id)}"`):''}` : ''}
-       </section>
-       ${ctx.leader ? `<section class="sd-panel sd-copy-card"><h2>Ready to escalate</h2>
-         <p>Copy the report and download any supporting evidence. Contact Eskom through your approved channel, then update the status.</p>
-         <textarea class="sd-copy" readonly aria-label="Complete Eskom escalation summary">${escape(summary(row))}</textarea>
-         ${action('copy', 'Copy escalation report', 'primary')}${evidencePanel(ctx)}</section>` : ''}</div>`,
-      ctx.leader ? action('issues','← Service Delivery','link') : action('list','← My Eskom requests','link'));
-    if (notice) notify(ctx, notice);
+  function statusForm(row) {
+    if (row.status === 'resolved' && row.issue_id) return '<p>Escalation resolved.</p>';
+    const available = Object.entries(labels).filter(([key]) => !row.issue_id || key !== 'resolved');
+    return `<form class="sd-inline-form" data-form="status"><div class="field">
+      <label for="sd-escalation-status">Escalation status</label><select id="sd-escalation-status" name="status">
+      ${available.map(([key,label]) => `<option value="${key}" ${key === row.status ? 'selected' : ''}>${label}</option>`).join('')}
+      </select></div><button class="btn outline">Save status</button></form>`;
   }
 
-  async function copyText(ctx, text, announcement) {
-    try { await navigator.clipboard.writeText(text); notify(ctx, announcement); }
-    catch {
-      const target = ctx.root.querySelector('.sd-copy, .sd-message-copy');
-      target.hidden = false;
-      target.value = text;
-      target.focus();
-      target.select();
-      notify(ctx, 'Message selected. Use your device’s copy command.');
-    }
+  function detail(ctx, notice) {
+    const row = ctx.detail;
+    draw(ctx, escape(row.area), 'Eskom escalation',
+      `<section class="sd-panel"><div class="sd-case-heading"><h2>Issue details</h2>${badge(row.status)}</div>
+       <p class="sd-description">${escape(row.description)}</p>
+       <dl class="sd-details">${facts(row).filter(([, value]) => value).map(([label, value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
+       ${statusForm(row)}${evidencePanel(ctx)}</section>`, action('issues','← All issues','link'));
+    if (notice) notify(ctx, notice);
   }
 
   async function raw(ctx, endpoint, method = 'GET', body) {
@@ -228,8 +159,7 @@
     throw Object.assign(new Error('The evidence request failed.'), {status: response.status, detail: result.detail});
   }
 
-  const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn,
-    copy: copyText, raw});
+  const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn, statusForm, raw});
   const inventory = window.createInventory({escape, action, draw, stamp, json, notify, login: signIn, raw});
 
   async function click(ctx, button) {
@@ -237,20 +167,8 @@
     if (sd.startsWith('inventory')) return inventory.click(ctx, button);
     if (sd === 'issues' || sd.startsWith('issue-')) return issues.click(ctx, button);
     switch (sd) {
-      case 'eskom-register': return requests(ctx);
-      case 'draft-return': return issues.draftForm(ctx);
-      case 'list': await list(ctx); window.scrollTo(0, 0); return;
-      case 'lock': {
-        if (ctx.leader) return;
-        return issues.open(reset(ctx.root));
-      }
-      case 'filter': case 'clear': {
-        ctx.filter = sd === 'clear' ? null : value;
-        listing(ctx);
-        $(`${ctx.root.id}-requests`).focus();
-        return;
-      }
       case 'detail':
+        ctx.issue = null;
         ctx.detail = await json(ctx, `${endpoint}/${encodeURIComponent(value)}`);
         await loadEscalationEvidence(ctx);
         detail(ctx);
@@ -268,7 +186,6 @@
         setTimeout(()=>URL.revokeObjectURL(url),1000);
         return;
       }
-      case 'copy': return copyText(ctx, summary(ctx.detail), 'Escalation report copied.');
     }
   }
 
@@ -280,6 +197,7 @@
         !confirm('Confirm you have actioned this escalation externally.')) return;
     const {id, version} = ctx.detail;
     ctx.detail = await json(ctx, `${endpoint}/${id}/status`, 'PATCH', {status: form.elements.status.value, version});
+    if (ctx.issue) return issues.getIssue(ctx, ctx.issue.id, 'Escalation status updated.');
     await loadEscalationEvidence(ctx);
     return detail(ctx, 'Escalation status updated.');
   }
@@ -300,7 +218,7 @@
       run(ctx, event.submitter, () => submit(ctx, event.target));
     });
     root.addEventListener('change', (event) => {
-      if (['supply', 'ward', 'municipality', 'authority', 'hazard'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
+      if (['service', 'supply', 'ward', 'municipality', 'hazard', 'reported_external'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
         issues.change(contexts.get(root), event.target.form, event.target.name);
       }
     });
@@ -308,7 +226,8 @@
 
   $('serviceCouncillorOpen').onclick = () => {
     show('screenServiceDelivery');
-    issues.open(reset(councillor));
+    const ctx = reset(councillor);
+    return run(ctx, null, () => issues.open(ctx));
   };
   $('coordinatorInventoryOpen').onclick = () => {
     const ctx = reset(coordinator);
@@ -346,7 +265,6 @@
       ctx = reset(leader);
     }
     ctx.token = leaderToken;
-    ctx.issuePane = pane;
     draw(ctx, pane === 'inventory' ? 'Inventory' : 'Service delivery', '', '<p role="status">Loading…</p>');
     return run(ctx, nav, () => pane === 'inventory' ? inventory.open(ctx) : issues.list(ctx));
   }
