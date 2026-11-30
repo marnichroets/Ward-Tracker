@@ -104,6 +104,12 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
   assert.ok(rendered.includes('Kevin must open Ward Tracker to see it; no WhatsApp or email notification is sent.'));
   assert.ok(!rendered.includes('Send escalation request to Kevin'));
 
+  issue.escalation = { status: 'new' };
+  await ui.click(ctx, { dataset: { sd: 'issue-detail', value: issue.id } });
+  assert.ok(rendered.includes('Added to Kevin’s Ward Tracker queue. Awaiting his review.'));
+  assert.ok(!rendered.includes('Sent to Kevin. Awaiting his action.'));
+  issue.escalation = null;
+
   const form = {
     dataset: { form: 'issue-escalate' },
     meter: issue.meter,
