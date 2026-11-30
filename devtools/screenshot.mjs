@@ -94,7 +94,7 @@ export const SCENARIOS = {
       const select=document.getElementById('pho-region');
       select.value='1';
       select.dispatchEvent(new Event('change',{bubbles:true}));
-      if(document.getElementById('pho-town').options.length!==3) throw new Error('Provincial drill-down failed');
+      if(document.getElementById('pho-town').options.length!==6) throw new Error('Provincial drill-down failed');
       return {drilldown:true};` },
   'inventory-executive-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: candidateSignIn + `

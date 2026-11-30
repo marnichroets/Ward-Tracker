@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync(require('node:path').join(__dirname,'provincial-demo.js'),'utf8');
+const elements={};
+function elem(id){return elements[id]||=( {hidden:true,value:'',innerHTML:'',handlers:{},focus(){},addEventListener(k,v){this.handlers[k]=v;}} );}
+const doc={getElementById:elem};
+vm.runInNewContext(source,{window:{WARD_TRACKER_CONFIG:{environment:'local-synthetic'}},document:doc,show(){}});
+assert.equal(elem('openProvincialDemo').hidden,false);
+elem('openProvincialDemo').onclick();
+const root=elem('provincialDemoContent');
+assert.match(root.innerHTML,/4,979 voting districts|4 979 voting districts/);
+assert.match(root.innerHTML,/Ntsikana/);
+assert.match(root.innerHTML,/not approved by PHO/);
+function change(id,value){root.handlers.change({target:{id,value}});}
+change('pho-region','1');
+assert.match(root.innerHTML,/Matatiele/);
+assert.match(root.innerHTML,/Elundini/);
+assert.doesNotMatch(root.innerHTML,/<option value="Amahlathi">/);
+change('pho-town','Elundini');
+assert.match(root.innerHTML,/<option value="17">Ward 17/);
+change('pho-ward','1');
+assert.match(root.innerHTML,/Demo councillor 001/);
+change('pho-period','12');
+assert.equal(elem('pho-period').value,'12');
+const rows=root.innerHTML.match(/<circle /g)||[];
+assert.equal(rows.length,12);
+const production={};
+vm.runInNewContext(source,{window:{WARD_TRACKER_CONFIG:{}},document:{getElementById(){return production;}},show(){}});
+assert.equal(production.hidden,undefined);
+console.log('Provincial geography and drill-down passed');

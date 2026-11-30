@@ -83,7 +83,23 @@ def install_memory_store():
     main.evidence_bucket = NoPhotoBucket()
     install_eskom_escalations(main.roster_col.docs)
     install_operational_demo(main.roster_col.docs)
+    install_inventory_demo(main.roster_col.docs)
     return data
+
+
+def install_inventory_demo(roster):
+    """Only generated quantities; never the November real equipment audit."""
+    from inventory import CATEGORIES
+    holders = {}
+    now = service.iso(service.now_utc())
+    for index, person in enumerate(roster[:12]):
+        items = [{"category": CATEGORIES[(index+j)%len(CATEGORIES)], "quantity": 1+(index+j)%4,
+                  "description": "Synthetic demonstration equipment", "branding": "", "accessories": "",
+                  "condition": "damaged" if index%5==0 and j==0 else "usable"} for j in range(3)]
+        holders[str(person["_id"])] = {"name": person["name"], "items": items,
+            "request_2027": "Additional tablecloths (demo)" if index%3==0 else "",
+            "confirmed_at": now if index%4 else None, "history": []}
+    main.db["inventory_register"].docs.append({"_id": "register", "version": 1, "holders": holders})
 
 
 def install_eskom_escalations(roster):

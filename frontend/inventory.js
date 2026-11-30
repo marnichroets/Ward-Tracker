@@ -17,7 +17,7 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
       <label>Equipment<select name="category">${opts(categories)}</select></label><label>Quantity<input name="quantity" type="number" min="1" max="10000" required></label>
       <details><summary>Equipment details</summary>${details({condition:'usable'})}</details><button class="btn primary">Save allocation or transfer</button></form>
       <form data-form="inventory-holder"><label>Former councillor or staff holder<input name="name" required maxlength="120"></label><button class="btn outline">Add holder</button></form></section>`,
-      action('issues','Service overview')+action('inventory-export','Download Excel'));
+      action('issues','Service overview')+action('inventory-export','Download Excel')+action('inventory-export-pdf','Download PDF'));
       return;
     }
     const holder=holders[0];
@@ -38,9 +38,10 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
   return {open,async click(ctx,b){
     const tag=b.dataset.sd;
     if(tag==='inventory')return open(ctx);
-    if(tag==='inventory-export'){
-      const res=await raw(ctx,'/inventory.xlsx');
-      const link=document.createElement('a');link.href=URL.createObjectURL(await res.blob());link.download='inventory.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);return;
+    if(tag==='inventory-export'||tag==='inventory-export-pdf'){
+      const name=tag==='inventory-export-pdf'?'inventory.pdf':'inventory.xlsx';
+      const res=await raw(ctx,'/'+name);
+      const link=document.createElement('a');link.href=URL.createObjectURL(await res.blob());link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);return;
     }
     if(tag==='inventory-request'){
       await json(ctx,`/inventory/holders/${encodeURIComponent(b.dataset.value)}/request`,'POST',{version:ctx.inventory.version});await open(ctx);return notify(ctx,'Confirmation requested.');
