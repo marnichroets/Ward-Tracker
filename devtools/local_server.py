@@ -138,6 +138,7 @@ def install_operational_demo(roster):
                 service=kind, supply=supply, area=area, municipality=municipality, ward=f"Ward {3 + i}",
                 description=f"{kind.title()} supply is interrupted near the synthetic community hall.",
                 authority="Synthetic water services office" if supply == "reticulation" else "",
+                supplier_confirmed=kind == "electricity" and supply in {"municipal", "eskom"},
             ), actor),
             "_id": ObjectId(), "owner_id": person["_id"], "owner_name": person["name"],
             "owner_slug": person["name_slug"], "created_at": service.iso(created), "version": 1,

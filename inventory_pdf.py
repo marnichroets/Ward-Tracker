@@ -2,7 +2,7 @@
 from datetime import datetime
 from io import BytesIO
 from xml.sax.saxutils import escape
-from zoneinfo import ZoneInfo
+from week_dates import SAST
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
@@ -20,7 +20,7 @@ PALE = colors.HexColor('#F2F6FA')
 
 def inventory_pdf(holders, summary, generated=None):
     """Return a paginated A4 document. Unknown quantities/confirmations remain explicit."""
-    generated = generated or datetime.now(ZoneInfo('Africa/Johannesburg'))
+    generated = generated or datetime.now(SAST)
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18*mm, rightMargin=18*mm,
                             topMargin=22*mm, bottomMargin=20*mm,
@@ -50,7 +50,7 @@ def inventory_pdf(holders, summary, generated=None):
         if not value:
             return 'Unconfirmed'
         try:
-            return datetime.fromisoformat(value).astimezone(ZoneInfo('Africa/Johannesburg')).strftime('%d %b %Y, %H:%M')
+            return datetime.fromisoformat(value).astimezone(SAST).strftime('%d %b %Y, %H:%M')
         except (ValueError, TypeError):
             return 'Confirmation date unavailable'
     story = [p('Equipment inventory',title),p('Ntsikana Constituency | Leadership snapshot',normal),

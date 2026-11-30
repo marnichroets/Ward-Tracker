@@ -51,6 +51,7 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
     ward: 'Ward 4', area: 'Village A', description: 'No water',
   };
   const nodes = {
+    '.sd-supplier-confirmation': { hidden: true },
     '.sd-authority-field': { hidden: true },
     '.sd-location-name': { textContent: '' },
     '.sd-approved-link': { hidden: false },
@@ -62,7 +63,7 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
     dataset: { form: 'issue-draft-form' },
     supply: 'bulk', municipality: 'Raymond Mhlaba', ward: 'Ward 4', authority: '',
     area: 'Village A', description: 'No water',
-    elements: { authority: { value: '', readOnly: false } },
+    elements: { authority: { value: '', readOnly: false }, supplier_confirmed: { checked: false, required: false } },
     querySelector(selector) { return nodes[selector]; },
   };
   const ui = makeUi({});
