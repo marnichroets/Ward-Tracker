@@ -1,5 +1,11 @@
 # Ward Tracker executive demo handover
 
+## Current development handover
+
+Phase 3 continues on `codex/pho-phase2` from `64dcaca`. The workflow matrix, test totals, evidence locations, run instructions and remaining work are in [Phase 3 acceptance](PHASE3_ACCEPTANCE.md). GitHub publication is pending verification that this branch can be published without a Vercel deployment. The entries below describe earlier branches and decisions.
+
+## Historical development
+
 Development branch: `codex/service-delivery`. Starting point: `936c70b`.
 There has been no merge or deployment. Development uses synthetic records.
 
