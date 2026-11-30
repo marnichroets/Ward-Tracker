@@ -120,10 +120,11 @@ export const SCENARIOS = {
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;
-      if (count < 5) throw new Error('Missing seeded accountability issues');
-      await expect('.sd-kpis', 'Independently verified');
-      await expect('.sd-case-list', 'Awaiting external reporting');
-      await expect('.sd-eskom-priority', 'awaiting action');
+      if (count < 1) throw new Error('Missing seeded reports');
+      await expect('.sd-reports-focus', 'Submitted reports');
+      await expect('.sd-eskom-focus', 'awaiting your action');
+      if(document.querySelector(root+' [data-sd="inventory"], '+root+' [data-sd="issue-contacts"]')) throw new Error('Unrelated navigation visible');
+      if(document.querySelectorAll(root+' [data-sd="eskom-register"]').length!==1)throw new Error('Duplicate escalation shortcuts');
       return {count, separateEscalationQueue: !!document.querySelector(root + ' [data-sd="eskom-register"]')};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
@@ -138,8 +139,8 @@ export const SCENARIOS = {
       window.confirm = () => true;
       form.requestSubmit();
       window.confirm = previousConfirm;
-      for (let i = 0; i < 50 && document.querySelector(root + ' .sd-badge')?.textContent !== 'Actioned'; i++) await pause();
-      await expect('.sd-badge', 'Actioned');
+      for (let i = 0; i < 50 && document.querySelector(root + ' .sd-badge')?.textContent !== 'Escalated · still open'; i++) await pause();
+      await expect('.sd-badge', 'Escalated · still open');
       await expect('.sd-details', 'Actioned externally');
       return {summaryReady: true, updatedStatus: 'actioned'};` },
   'service-meeting-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
