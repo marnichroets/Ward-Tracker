@@ -111,7 +111,7 @@ def test_calendar_tracks_reporting_followup_and_resolution_without_customer_fiel
     assert not events(client, legacy)
     reported = client.post(url + "/confirm", headers=owner, json=confirmation(draft)).json()
     slots = events(client, legacy)
-    assert [row["kind"] for row in slots] == ["report"]
+    assert sorted(row["kind"] for row in slots) == ["followup", "report"]
     assert slots[0]["status"] == "councillor confirmed"
     assert METER not in str(slots) and PRIVATE not in str(slots)
     schedule = client.post(url + "/follow-up", headers=owner, json={
@@ -171,7 +171,7 @@ def test_linked_eskom_threshold_deduplication_and_action_event(app, monkeypatch)
     updated = client.patch(BASE + f"/escalations/{esc_id}/status", headers=kevin, json={"status": "actioned", "version": 1}).json()
     assert updated["actioned_at"] == sd.iso(when)
     slots = events(client, legacy, start="2026-11-29", end="2026-12-05")
-    assert sorted(row["kind"] for row in slots) == ["actioned", "escalation", "report"]
+    assert sorted(row["kind"] for row in slots) == ["actioned", "escalation", "followup", "report"]
     assert METER not in str(slots) and PRIVATE not in str(slots) and "DEMO-FRESH-1" not in str(slots)
 
 
@@ -253,3 +253,35 @@ def test_pho_report_and_exports_count_confirmations_only(app):
     metrics = dict(workbook["Service Delivery"].values)
     assert metrics["Externally reported in period"] == 1
     assert draft["id"] not in str(metrics)
+
+
+import pytest
+
+@pytest.mark.parametrize("by_leader", [False, True])
+def test_shared_resolution_and_automatic_followup(app, by_leader):
+    client, people, _ = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    row = make_issue(client, own, service="electricity", supply="eskom")
+    url = f"{BASE}/issues/{row['id']}"
+    report = confirmation(row, channel="whatsapp", reference="SYNTH-RESOLVE", no_reference=False,
+                          reported_at=(NOW - timedelta(hours=73)).isoformat(), meter=METER)
+    reported = client.post(url + "/confirm", headers=own, json=report).json()
+    assert reported["meter"] == METER
+    assert reported["followup_at"] == sd.iso(NOW - timedelta(hours=1))
+    request = client.post(url + "/escalate", headers=own, json={"meter": METER})
+    assert request.status_code == 201, request.text
+    esc_url = BASE + "/escalations/" + request.json()["id"]
+    assert client.patch(esc_url + "/status", headers=kevin, json={"version":1,"status":"resolved"}).status_code == 422
+    assert client.post(url + "/resolve", headers=other, json={"version":reported["version"],"note":"Invalid actor"}).status_code == 404
+    pending = client.post(url + "/follow-up", headers=own, json={"version":reported["version"],"note":"Still outstanding","next_at":None}).json()
+    assert pending["followup_at"] == sd.iso(NOW + timedelta(hours=24))
+    body = {"version":pending["version"],"note":"Resident confirmed restoration"}
+    auth = kevin if by_leader else own
+    resolved = client.post(url + "/resolve", headers=auth, json=body)
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["resolved_at"] and resolved.json()["followup_at"] is None
+    assert client.post(url + "/resolve", headers=auth, json=body).status_code == 200
+    linked = client.get(esc_url, headers=kevin).json()
+    assert linked["status"] == "resolved" and linked["resolved_at"] == resolved.json()["resolved_at"]
+    assert client.get(BASE + "/escalations", headers=kevin).json()["summary"]["outstanding"] == 0
+    assert client.patch(esc_url + "/status", headers=kevin, json={"version":linked["version"],"status":"actioned"}).status_code == 409
