@@ -79,16 +79,16 @@ class RequestEscalation(StrictModel):
 
 
 BUILT_IN_CONTACTS = {
-    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://www.eskom.co.za/distribution/alfred-chat-bot/"},
+    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://www.eskom.co.za/distribution/alfred-chat-bot/", "telephone": "+27860037566", "whatsapp": "+27860037566"},
     "Amathole District Municipality": {
-        "label": "Switchboard · 043 701 4000",
-        "url": "https://www.gov.za/nso/about-government/contact-directory/ec-municipalities/amathole-district-municipality",
+        "label": "Switchboard · 043 701 4000", "telephone": "+27437014000",
+        "url": "https://www.gov.za/about-government/contact-directory/ec-municipalities/amathole-district-municipality",
     },
     "Amahlathi Local Municipality": {
-        "label": "Municipal switchboard · 043 683 5000", "url": "https://amahlathi.gov.za/contact/",
+        "label": "Engineering office · 043 683 5063", "telephone": "+27436835063", "backup_telephone": "+27436835000", "url": "https://amahlathi.gov.za/ova_sev/engineering/",
     },
     "Raymond Mhlaba Local Municipality": {
-        "label": "Electricity department · 046 645 7426", "url": "https://www.raymondmhlaba.gov.za/home/contact_us",
+        "label": "Electricity department · 046 645 7426", "telephone": "+27466457426", "backup_telephone": "+27466457477", "emergency_telephone": "+27466457427", "url": "https://www.raymondmhlaba.gov.za/home/contact_us",
     },
 }
 
@@ -106,7 +106,11 @@ def contacts():
                 continue
             label, url = entry.get("label"), entry.get("url")
             if isinstance(label, str) and isinstance(url, str) and url.startswith(("https://", "tel:", "mailto:")):
-                result[authority] = {"label": label, "url": url}
+                result[authority] = {**result.get(authority, {}), "label": label, "url": url}
+                for key in ("telephone", "backup_telephone", "emergency_telephone", "whatsapp"):
+                    number = entry.get(key)
+                    if isinstance(number, str) and number.startswith("+27") and len(number) == 12 and number[1:].isdigit():
+                        result[authority][key] = number
     return result
 
 
@@ -136,7 +140,7 @@ def checked_fields(body, actor):
 def checked_report(issue, body, now):
     if body.reported_at > now:
         raise ValueError("The external report time must be in the past.")
-    if not issue.get("authority"):
+    if issue.get("supply") == "unknown" or not issue.get("authority"):
         raise ValueError("Confirm the responsible authority on the draft before recording the external report.")
     if issue["supply"] == "eskom" and not issue["hazard"] and body.channel != "whatsapp":
         raise ValueError("Record the original Eskom WhatsApp report.")
