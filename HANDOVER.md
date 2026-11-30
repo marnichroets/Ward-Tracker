@@ -66,3 +66,7 @@ Synthetic participation now deliberately varies between groups and periods so th
 ### Stage 5: Workspace navigation and shared visual polish
 
 Separated councillor Service Delivery, Calendar and My Inventory into independent full-width touch destinations. Added a direct leadership Inventory tab with the existing authenticated service workspace; no new access rights. Applied restrained typography, 44px minimum control heights and consistent form label treatment, retained DA logo and existing activity flow. Added 430px phone home and leadership inventory navigation browser scenarios. All changes remain on the isolated development branch; no deployment. Full QA still required.
+
+### Stage 6: Simplicity and reliability review
+
+Refined the reporting entry and draft layout, removed redundant calendar shortcut and generic back action from the assistant, clarified role-specific sign-in and cancellation, and kept form elements in place during routing changes. Added preservation checks and improved Chrome runner diagnostics. PHO comparison uses neutral alphabetical order and clearly simulated weeks. No new feature or hosting deployment. Final screenshot inspection and a complete browser pass are still required before release.

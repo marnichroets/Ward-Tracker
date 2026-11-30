@@ -25,12 +25,12 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     ctx.issueDraft = null;
     ctx.issue = null;
     ctx.issuePane = 'issues';
-    draw(ctx, 'Reporting Assistant', `Reporting as ${escape(personName || 'councillor')}${personArea.municipality ? ` · ${escape(personArea.municipality)}` : ''}`,
-      `<section class="sd-panel sd-wizard"><div class="sd-question"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
-       <p>Find the right authority and prepare a message to report the fault yourself.</p></div>
-       <div class="sd-choices">${action('issue-service', 'Water', 'outline', 'data-value="water"')}
-        ${action('issue-service', 'Electricity', 'outline', 'data-value="electricity"')}</div></section>`,
-      `${overviewButton(ctx)}${action('issue-contacts', 'Reporting contacts', 'link')}${action('issue-calendar', 'Calendar', 'link')}`);
+    draw(ctx, 'Report a fault', '',
+      `<section class="sd-panel sd-wizard sd-start"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
+       <div class="sd-choices">${action('issue-service', '<strong>Water</strong><small>Water supply or pipes</small><span aria-hidden="true">›</span>', 'outline', 'data-value="water"')}
+        ${action('issue-service', '<strong>Electricity</strong><small>Power supply or outages</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
+        <p class="sd-safety-note">Find the right contact and report directly to the authority.</p>
+        <div class="sd-start-links">${overviewButton(ctx)}${action('issue-contacts', 'Reporting contacts', 'link')}</div></section>`);
   }
 
   function model(draft, form) {
@@ -139,28 +139,32 @@ function reviewContact(ctx, row) {
     else ctx.approvedContacts = [];
   }
 
+  function authorityLocked(d) {
+    return Boolean(fixed[d.supply] || (d.supply === 'municipal' && ['Amahlathi','Raymond Mhlaba'].some(v=>v.toLowerCase()===String(d.municipality).toLowerCase())));
+  }
+
   function draftForm(ctx) {
     const d = ctx.issueDraft;
     const known = Boolean(d.municipality && d.ward);
-    const locked = Boolean(fixed[d.supply] || (d.supply === 'municipal' && ['Amahlathi','Raymond Mhlaba'].includes(d.municipality)));
+    const locked = authorityLocked(d);
     draw(ctx, d.id ? 'Edit draft' : `${kind(d)} reporting`,
-      'Find the right contact, then prepare your report.',
+      '',
       `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
       <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'Which water supply is affected?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
-      <details class="sd-location" ${known ? '' : 'open'}><summary>${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')} <span>Change</span></summary>
+      <details class="sd-location" ${known ? '' : 'open'}><summary><span class="sd-location-name">${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')}</span><span class="sd-location-edit">Change</span></summary>
       <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
       <div class="field"><label for="sd-ward">Ward (if known)</label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div></details>
-      <div class="field" ${locked ? 'hidden' : ''}><label for="sd-authority">Responsible authority (if known)</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${locked ? 'readonly' : ''}></div>
+      <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority (if known)</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${locked ? 'readonly' : ''}></div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
-      ${!ctx.token && d.authority && d.supply !== 'eskom' ? action('issue-draft-contacts', 'Sign in to see approved contacts', 'link') : ''}
+      <div class="sd-approved-link" ${ctx.token || !d.authority || d.supply==='eskom'?'hidden':''}>${action('issue-draft-contacts', 'View approved contacts', 'link')}</div>
       ${d.service === 'electricity' ? '<p class="sd-safety-note">For electrical hazards, keep clear and report immediately to the responsible provider or emergency services.</p>' : ''}
-      <div class="sd-form-divider"><h2>Prepare your report</h2><p>Two short details are enough to start.</p></div>
+      <div class="sd-form-divider"><h2>Fault details</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area)}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description)}</textarea></div>
-      <div class="sd-actions sd-report-actions">${action('issue-copy-draft', 'Copy reporting message')}<button class="btn primary">Save draft</button></div>
-      <p class="sd-safety-note">Report directly to the authority, then confirm the report here. Saving a draft does not report the fault.</p></form>
+      <div class="sd-actions sd-report-actions"><button class="btn primary">Save draft</button>${action('issue-copy-draft', 'Copy message')}</div>
+      <p class="sd-safety-note">Saving a draft does not report the fault. Confirm after contacting the authority.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
-      action(d.id ? 'issue-reopen' : 'issue-home', '← Back', 'link'));
+      action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
   }
 
   function reportingMessage(issue) {
@@ -177,14 +181,15 @@ function reviewContact(ctx, row) {
 
   function change(ctx, form, name) {
     if (form.dataset.form !== 'issue-draft-form') return;
-    if (name === 'authority') {
-      Object.assign(ctx.issueDraft, model(ctx.issueDraft, form));
-      form.querySelector('.sd-routing-live').innerHTML = routing(ctx, ctx.issueDraft);
-      return;
-    }
-    Object.assign(ctx.issueDraft, model(ctx.issueDraft, form));
-    draftForm(ctx);
-    ctx.root.querySelector(`[name="${name}"]`)?.focus({preventScroll: true});
+    const d = ctx.issueDraft;
+    Object.assign(d, model(d, form));
+    const locked = authorityLocked(d);
+    form.elements.authority.value = d.authority;
+    form.elements.authority.readOnly = locked;
+    form.querySelector('.sd-authority-field').hidden = locked || d.supply==='unknown';
+    form.querySelector('.sd-location-name').textContent = [d.municipality,d.ward].filter(Boolean).join(' · ') || 'Municipality and ward';
+    form.querySelector('.sd-approved-link').hidden = Boolean(ctx.token || !d.authority || d.supply==='eskom');
+    form.querySelector('.sd-routing-live').innerHTML = routing(ctx,d);
   }
 
   async function saveDraft(ctx, form) {
@@ -388,7 +393,7 @@ function reviewContact(ctx, row) {
   }
 
   return {
-    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues,
+    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues, authorityLocked, model,
     async resumeDraftContacts(ctx) {
       ctx.issuePane = 'issues';
       await directory(ctx);
@@ -416,7 +421,7 @@ function reviewContact(ctx, row) {
         case 'issue-contact-edit': return contactForm(ctx, ctx.contactRows.find(row => row.id === value));
         case 'issue-contact-review': return reviewContact(ctx, ctx.contactRows.find(row => row.id === value));
         case 'issue-home':
-          if (ctx.issueDraft?.description && !confirm('Discard the unsaved draft changes?')) return;
+          if (ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || ctx.root.querySelector('[name="description"]')?.value || ctx.root.querySelector('[name="area"]')?.value) && !confirm('Discard the unsaved draft changes?')) return;
           return open(ctx);
         case 'issue-service':
           await directory(ctx);
@@ -431,6 +436,8 @@ function reviewContact(ctx, row) {
         case 'issue-detail': return getIssue(ctx, value);
         case 'issue-reopen': {
           const id = ctx.issueDraft.id;
+          const form = ctx.root.querySelector('[data-form="issue-draft-form"]');
+          if (form && (form.elements.description.value !== ctx.issue.description || form.elements.area.value !== ctx.issue.area || form.elements.supply.value !== ctx.issue.supply || form.elements.municipality.value !== ctx.issue.municipality || form.elements.ward.value !== ctx.issue.ward || form.elements.authority.value !== ctx.issue.authority) && !confirm('Discard the unsaved draft changes?')) return;
           ctx.issueDraft = null;
           return getIssue(ctx, id);
         }

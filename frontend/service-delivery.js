@@ -65,13 +65,13 @@
 
   function signIn(ctx, notice) {
     const id = `${ctx.root.id}-code`;
-    draw(ctx, 'Service Delivery',
-      ctx.leader ? 'Ntsikana constituency' : 'Use your private access code to continue.',
-      `<form class="sd-panel sd-login" data-form="login"><h2>${ctx.leader ? 'Unlock the service workspace' : 'Sign in to save and view issues'}</h2>
-       <p>${ctx.leader ? 'Enter the separate leadership access code.' : 'Your coordinator issues this code privately.'}</p>
+    const title = ctx.issuePane === 'inventory' ? 'Inventory' : ctx.issuePane === 'calendar' ? 'Calendar' : ctx.issuePane === 'contacts' || ctx.issuePane === 'draft-contacts' ? 'Reporting contacts' : 'Service delivery';
+    draw(ctx, title, '',
+      `<form class="sd-panel sd-login" data-form="login"><h2>Enter your access code</h2>
+       <p>${ctx.leader ? 'Use your leadership access code.' : 'Use the private code issued by your coordinator.'}</p>
        <div class="field"><label for="${id}">Service access code</label><input id="${id}" name="code" type="password"
        required minlength="24" maxlength="128" autocomplete="off"></div><button class="btn primary">Sign in</button></form>`,
-      ctx.leader ? '' : action(ctx.issueDraft ? 'draft-return' : 'issue-home', ctx.issueDraft ? 'Back to draft' : 'Back to assistant', 'link'));
+      ctx.leader || !ctx.issueDraft ? '' : action('draft-return', 'Return to draft', 'link'));
     if (notice) notify(ctx, notice, true);
   }
 
@@ -279,7 +279,7 @@
   };
   $('serviceCouncillorBack').onclick = () => {
     const ctx = contexts.get(councillor);
-    const unsaved = ctx.issueDraft && (ctx.issueDraft.description || $('sd-description')?.value);
+    const unsaved = ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || $('sd-description')?.value || $('sd-area')?.value);
     if (ctx.busy || (unsaved && !confirm('Discard the unsaved draft changes?'))) return;
     reset(councillor);
     show('screenWeek');
@@ -311,7 +311,7 @@
   }).observe($('screenLeadership'), {attributes: true, attributeFilter: ['class']});
   window.addEventListener('beforeunload', (event) => {
     const ctx = contexts.get(councillor);
-    if (ctx.issueDraft && (ctx.issueDraft.description || $('sd-description')?.value)) {
+    if (ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || $('sd-description')?.value || $('sd-area')?.value)) {
       event.preventDefault(); event.returnValue = true;
     }
   });

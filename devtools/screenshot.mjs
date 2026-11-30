@@ -236,8 +236,11 @@ export const SCENARIOS = {
     actions: serviceCouncillor + `
       await click('issue-service', 'electricity');
       const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+      form.elements.area.value='Synthetic test location';
+      form.elements.description.value='Synthetic test description';
       form.elements.supply.value = 'municipal';
       form.elements.supply.dispatchEvent(new Event('change', {bubbles:true}));
+      if(form!==document.querySelector(root+' [data-form="issue-draft-form"]')||form.elements.area.value!=='Synthetic test location'||form.elements.description.value!=='Synthetic test description')throw new Error('Supply change lost form or typed details');
       await expect('.sd-guidance', 'municipal electricity');
       const municipal = await waitFor(root + ' [name="municipality"]');
       const authority = await waitFor(root + ' [name="authority"]');
@@ -538,20 +541,22 @@ async function main() {
   const profile = mkdtempSync(join(tmpdir(), 'wt-shots-'));
   const port = 0;
   const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: 'ignore' });
+    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : []), '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: ['ignore','ignore','pipe'] });
+  let chromeDiagnostic='';
+  chrome.stderr.on('data',chunk=>{chromeDiagnostic=(chromeDiagnostic+chunk.toString()).slice(-4000);});
   try {
     let page;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 200; i++) {
       try {
         const activePort = Number(readFileSync(join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0]);
         const targets = await (await fetch(`http://127.0.0.1:${activePort}/json/list`)).json();
         page = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl);
         if (page) break;
       } catch { /* starting */ }
-      if (chrome.exitCode !== null) throw new Error('Chrome exited before DevTools was available: '+chrome.exitCode);
+      if (chrome.exitCode !== null) throw new Error('Chrome exited before DevTools was available: '+chrome.exitCode+' '+chromeDiagnostic);
       await wait(200);
     }
-    if (!page) throw new Error('Chrome DevTools page was not available after 20 seconds');
+    if (!page) throw new Error('Chrome DevTools page was not available after 40 seconds: '+chromeDiagnostic);
     const cdp = await cdpSession(page.webSocketDebuggerUrl);
     const consoleErrors = [];
     cdp.on((ev) => {

@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const window={};
+class FakeFormData { constructor(form){this.form=form} get(key){return this.form[key]??''} }
+new Function('window','FormData',fs.readFileSync(path.join(__dirname,'service-issues.js'),'utf8'))(window,FakeFormData);
+const {model,authorityLocked}=window.createServiceIssues({});
+const draft={service:'electricity',supply:'municipal',municipality:'Amahlathi',authority:'Amahlathi Local Municipality',hazard:false};
+const fields={supply:'municipal',municipality:'Raymond Mhlaba',authority:draft.authority,ward:'Ward 2',area:'Demo village',description:'Power outage'};
+let next=model(draft,fields);
+assert.equal(next.authority,'Raymond Mhlaba Local Municipality');
+assert.equal(next.area,fields.area);
+assert.equal(next.description,fields.description);
+assert.ok(authorityLocked(next));
+next=model(next,{...fields,supply:'eskom',authority:next.authority});
+assert.equal(next.authority,'Eskom');
+assert.ok(authorityLocked(next));
+next=model(next,{...fields,supply:'unknown',authority:'Eskom'});
+assert.equal(next.authority,'');
+assert.ok(!authorityLocked(next));
+assert.equal(model({...draft,hazard:true},fields).hazard,true);
+console.log('Service draft routing and field preservation passed');
