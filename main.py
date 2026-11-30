@@ -8,10 +8,11 @@ import hashlib
 import hmac
 import secrets
 import asyncio
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List
 
-from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import StreamingResponse, Response
@@ -99,6 +100,7 @@ import activity_calendar
 import service_delivery
 import service_issues
 import operations_calendar
+import staff_accounts
 from service_delivery_api import router_for as service_delivery_router
 
 
@@ -133,6 +135,10 @@ LEADER_PIN = os.environ.get("COORDINATOR_LEADER_PIN") or os.environ.get("LEADER_
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "*")  # set to your Vercel URL once deployed
 LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "logo.png")
 CONSTITUENCY = os.environ.get("CONSTITUENCY", DEFAULT_CONSTITUENCY)
+PHO_LOGIN_FAILURES: dict[str, list[float]] = {}
+PHO_LOGIN_MAX_ATTEMPTS = 5
+PHO_LOGIN_WINDOW_SECONDS = 15 * 60
+PHO_DUMMY_PASSWORD_RECORD = staff_accounts.hash_password("ward-tracker-dummy-password-for-timing")
 
 app = FastAPI(title="Ntsikana Ward Tracker API")
 
@@ -1173,6 +1179,25 @@ async def require_leader(authorization: Optional[str] = Header(None)):
     return True
 
 
+async def require_pho(authorization: Optional[str] = Header(None)):
+    payload = decode_bearer_token(authorization, "Missing PHO session")
+    if payload.get("role") != "pho_viewer" or not payload.get("sub"):
+        raise HTTPException(401, "Invalid PHO session")
+    try:
+        username = staff_accounts.normalize_username(payload["sub"])
+    except ValueError:
+        raise HTTPException(401, "Invalid PHO session")
+    account = await db["staff_accounts"].find_one({"username": username})
+    if (
+        not account
+        or account.get("role") != "pho_viewer"
+        or account.get("disabled") is True
+        or payload.get("token_version") != int(account.get("token_version", 1))
+    ):
+        raise HTTPException(401, "Your PHO session has ended. Sign in again.")
+    return {"username": username, "display_name": account.get("display_name") or username}
+
+
 async def require_admin_or_leader(authorization: Optional[str] = Header(None)):
     payload = decode_bearer_token(authorization, "Missing token")
     if payload.get("role") not in {"admin", "coordinator_leader"}:
@@ -1200,6 +1225,11 @@ async def add_service_report(report: dict, **filters) -> None:
 # ---------- Schemas ----------
 class LoginRequest(BaseModel):
     pin: str
+
+
+class PhoLoginRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=14, max_length=256)
 
 
 class EvidencePhotoRef(BaseModel):
@@ -1500,6 +1530,133 @@ async def leader_login(body: LoginRequest):
     if not leader_pin_matches(body.pin):
         raise HTTPException(401, "Incorrect PIN")
     return {"token": make_leader_token(), "user": {"name": "Kevin", "role": "coordinator_leader"}}
+
+
+def _pho_login_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _check_pho_login_rate(key: str) -> None:
+    now = time.monotonic()
+    recent = [stamp for stamp in PHO_LOGIN_FAILURES.get(key, []) if now - stamp < PHO_LOGIN_WINDOW_SECONDS]
+    PHO_LOGIN_FAILURES[key] = recent
+    if len(recent) >= PHO_LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(429, "Too many sign-in attempts. Try again in 15 minutes.")
+
+
+def _record_pho_login_failure(key: str) -> None:
+    PHO_LOGIN_FAILURES.setdefault(key, []).append(time.monotonic())
+
+
+@app.post("/api/pho/login")
+async def pho_login(body: PhoLoginRequest, request: Request):
+    key = _pho_login_key(request)
+    _check_pho_login_rate(key)
+    try:
+        username = staff_accounts.normalize_username(body.username)
+    except ValueError:
+        username = ""
+    account = await db["staff_accounts"].find_one({"username": username}) if username else None
+    password_ok = staff_accounts.verify_password(
+        body.password, account if account else PHO_DUMMY_PASSWORD_RECORD
+    )
+    if (
+        not account
+        or account.get("role") != "pho_viewer"
+        or account.get("disabled") is True
+        or not password_ok
+    ):
+        _record_pho_login_failure(key)
+        raise HTTPException(401, "Username or password is incorrect.")
+    PHO_LOGIN_FAILURES.pop(key, None)
+    display_name = account.get("display_name") or username
+    token = make_role_token(
+        "pho_viewer",
+        sub=username,
+        name=display_name,
+        token_version=int(account.get("token_version", 1)),
+        exp=datetime.now(timezone.utc) + timedelta(hours=8),
+    )
+    return {
+        "token": token,
+        "user": {"name": display_name, "role": "pho_viewer"},
+        "scope": {"constituency": CONSTITUENCY},
+    }
+
+
+@app.get("/api/pho/dashboard")
+async def pho_dashboard(preset: str = "last_4_weeks", _: dict = Depends(require_pho)):
+    allowed_presets = {"this_week", "last_week", "last_4_weeks", "last_6_weeks", "all"}
+    if preset not in allowed_presets:
+        raise HTTPException(400, "Invalid reporting period.")
+    entries, roster, campaigns = await leadership_dataset()
+    try:
+        dashboard = leadership_reporting.build_dashboard(entries, roster, campaigns, preset=preset)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+    # PHO receives constituency-level aggregates only. Never return the
+    # candidate activity list, individual service cases, resident details,
+    # meter numbers, Eskom references, or evidence.
+    issue_rows = [row async for row in db[service_issues.COLLECTION].find({})]
+    issue_summary = service_issues.summarize(issue_rows)
+    issue_summary["outstanding"] = sum(
+        1 for row in issue_rows if row.get("reported_at") and not row.get("resolved_at")
+    )
+    escalation_rows = [row async for row in db[service_delivery.COLLECTION].find({})]
+    statuses = [row.get("status") for row in escalation_rows]
+    eskom_summary = {
+        "total": sum(1 for status in statuses if status in {"new", "actioned", "resolved"}),
+        "new": statuses.count("new"),
+        "actioned": statuses.count("actioned"),
+        "outstanding": statuses.count("new") + statuses.count("actioned"),
+        "resolved": statuses.count("resolved"),
+    }
+    participation = dashboard["kpis"]["candidate_participation"]
+    active_wards = dashboard["kpis"]["wards_active"]
+    return {
+        "scope": {
+            "constituency": CONSTITUENCY,
+            "notice": f"Live {CONSTITUENCY} Constituency records only. These are not provincial totals.",
+        },
+        "period": dashboard["period"],
+        "kpis": {
+            "total_activities": dashboard["kpis"]["total_activities"],
+            "total_canvassing": dashboard["kpis"]["total_canvassing"],
+            "active_campaigns": dashboard["kpis"]["active_campaigns"],
+            "councillors_reporting": participation["submitted"],
+            "councillors_expected": participation["expected"],
+            "wards_active": active_wards["active"],
+            "wards_total": active_wards["total"],
+        },
+        "capture_summary": dashboard["capture_summary"],
+        "operational_trend": [
+            {
+                "week_key": row["week_key"],
+                "label": row["label"],
+                "total_activities": row["total_activities"],
+                "total_canvassing": row["total_canvassing"],
+                "candidates_reporting": row["candidates_reporting"],
+                "candidates_expected": row["candidates_expected"],
+            }
+            for row in dashboard["operational_trend"]
+        ],
+        "activity_mix": dashboard["activity_mix"],
+        "municipality_summary": [
+            {
+                "municipality": row["municipality"],
+                "activities": row["activities"],
+                "canvassing": row["canvassing"],
+                "wards_active": row["wards_active"],
+                "wards_total": row["wards_total"],
+                "councillors_reporting": row["candidates_reporting"],
+                "councillors_expected": row["candidates_expected"],
+            }
+            for row in dashboard["municipality_summary"]
+        ],
+        "service_issues": issue_summary,
+        "eskom_escalations": eskom_summary,
+    }
 
 
 # ---------- Evidence photos ----------
