@@ -23,9 +23,11 @@ assert.equal(model({...draft,service:'water'},{...fields,hazard:'on'}).hazard,fa
 console.log('Service draft routing and field preservation passed');
 const renderedElectricity = [];
 const electricityUi = window.createServiceIssues({escape:v=>String(v??''),action:(name,label)=>`<button data-action="${name}">${label}</button>`,draw:(ctx,title,subtitle,html)=>renderedElectricity.push({title,subtitle,html})});
+electricityUi.open({});
+const electricityStartMarkup = renderedElectricity.at(-1).html;
+assert.ok(electricityStartMarkup.includes('Power outage or electricity supply problem'));
 electricityUi.draftForm({issueDraft:{service:'electricity',supply:'unknown',authority:'',hazard:false,municipality:'Raymond Mhlaba',area:'Village',description:'Power is off'}});
 const electricityMarkup = renderedElectricity.at(-1).html;
-assert.ok(electricityMarkup.includes('Power outage or electricity supply problem'));
 assert.ok(!electricityMarkup.includes('Immediate electrical danger'));
 assert.ok(!electricityMarkup.includes('exposed live wires'));
 assert.ok(!electricityMarkup.includes('Keep clear and report immediately'));
