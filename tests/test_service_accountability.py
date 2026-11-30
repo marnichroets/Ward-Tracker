@@ -24,8 +24,11 @@ def issue_input(**changes):
 
 
 def make_issue(client, owner, request_id=None, **fields):
+    payload = issue_input(**fields)
+    if payload.get("service") == "electricity" and payload.get("supply") in {"eskom", "municipal"}:
+        payload.setdefault("supplier_confirmed", True)
     response = client.post(BASE + "/issues", headers=owner, json={
-        **issue_input(**fields), "request_id": str(request_id or uuid4()),
+        **payload, "request_id": str(request_id or uuid4()),
     })
     assert response.status_code == 201, response.text
     return response.json()
@@ -41,6 +44,21 @@ def events(client, auth, endpoint="/api/leader/operations-calendar", start="2026
     assert response.status_code == 200, response.text
     assert response.headers.get("Cache-Control") == "no-store"
     return response.json()["events"]
+
+
+def test_electricity_supplier_requires_bill_or_prepaid_receipt_confirmation(app):
+    client, people, _ = app
+    owner = sign_in(client, people[0])
+    unconfirmed = client.post(BASE + "/issues", headers=owner, json={
+        **issue_input(service="electricity", supply="eskom"), "request_id": str(uuid4()),
+    })
+    assert unconfirmed.status_code == 422
+    assert "bill or prepaid receipt" in unconfirmed.text.lower()
+    confirmed = make_issue(client, owner, service="electricity", supply="eskom")
+    assert confirmed["supply"] == "eskom" and confirmed["supplier_confirmed"] is True
+    municipal = make_issue(client, owner, service="electricity", supply="municipal")
+    assert municipal["authority"] == "Amahlathi Local Municipality"
+    assert municipal["supplier_confirmed"] is True
 
 
 def test_draft_confirmation_and_independent_verification(app):
