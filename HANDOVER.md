@@ -48,3 +48,7 @@ New isolated branch `dev/executive-takeover` starts at `3777566`. Added authenti
 ### Stage 2: Inventory PDF
 
 Added leadership-only PDF inventory export from the same records as Excel, plus phone quantity-control refinements. The standalone renderer produced a one-page synthetic A4 sample that was visually inspected and text-checked. Endpoint tests added; full integration QA pending. Optional meeting inventory slide remains open.
+
+### Scope decision — 30 November 2026
+
+Owner explicitly requires Prepare Meeting to remain strictly focused on activities, participation, activity performance and upcoming activities. No automatic inventory or service-delivery/Eskom sections. Inventory has its own Excel/PDF reports; service delivery remains visible in its own oversight screens and existing separate report outputs. Preserve user-selected PDF attachments and slide ordering. Removed service aggregate injection from the meeting API and its two presentation renderers, updated the regression assertions to reflect the new scope, and registered the two new browser scenarios in the strict screen checker. No production change.

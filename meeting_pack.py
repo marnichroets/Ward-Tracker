@@ -432,24 +432,12 @@ def _slide_summary(w, p):
         w.text(x + 0.3, y + 0.42, tile_w - 0.45, 0.6, t["value"], 30, NAVY, bold=True)
         w.text(x + 0.3, y + 1.03, tile_w - 0.45, 0.3, t["note"], 12, INK2)
     y = TOP + 2 * tile_h + 0.2 + 0.35
-    compact = p.get("service_issues") and p.get("service_delivery")
-    font_size, line_height, space = (14, 0.25, 0.11) if compact else (16, 0.30, 0.14)
+    font_size, line_height, space = 16, 0.30, 0.14
     for line in p["summary"][:4]:
         lines = wrap(line, CONTENT_W - 0.35, font_size, max_lines=2)
         w.rect(MARGIN, y + 0.1, 0.1, 0.1, GOLD)
         w.text(MARGIN + 0.3, y, CONTENT_W - 0.35, line_height * len(lines) + 0.05, "\n".join(lines), font_size, INK)
         y += line_height * len(lines) + space
-    lines = []
-    if issues := p.get("service_issues"):
-        lines.append(f"Service delivery · {issues['reported']} externally reported · {issues['verified']} verified · "
-                     f"{issues['drafts']} awaiting external reporting · {issues['resolved']} resolved")
-    if service := p.get("service_delivery"):
-        lines.append(service_summary_line(service))
-    if lines:
-        top = 6.68 if len(lines) == 1 else 6.43
-        w.rect(MARGIN, top, CONTENT_W, 7.01 - top, PAPER, line=LINE)
-        for i, message in enumerate(lines):
-            w.text(MARGIN + 0.12, top + 0.04 + i * 0.24, CONTENT_W - 0.24, 0.21, message, 11, NAVY, bold=True)
 
 
 def service_summary_line(service: dict) -> str:

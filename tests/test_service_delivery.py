@@ -208,22 +208,24 @@ def test_eskom_only_aggregate_exports_and_eight_slide_order(app, monkeypatch):
     store["service_cases"].docs.append({"_id": ObjectId(), "service": "water", "created_at": sd.iso(midnight)})
     legacy = bearer(main.make_leader_token())
     pack = client.get(f"/api/leader/meeting-pack?{PERIOD}", headers=legacy).json()
-    assert pack["service_delivery"]["total"] == 1
+    assert "service_delivery" not in pack and "service_issues" not in pack and "inventory" not in pack
     assert METER not in str(pack) and PRIVATE not in str(pack)
     pdf = client.get(f"/api/leader/meeting-pack.pdf?{PERIOD}", headers=legacy)
     pages = PdfReader(io.BytesIO(pdf.content)).pages
-    assert len(pages) == 8 and "Eskom escalation requests" in pages[1].extract_text()
+    assert len(pages) == 8 and "Executive summary" in pages[1].extract_text()
+    assert all("Eskom escalation requests" not in page.extract_text() and "Equipment inventory" not in page.extract_text() for page in pages)
     assert METER not in "".join(page.extract_text() for page in pages)
     pptx = client.get(f"/api/leader/meeting-pack.pptx?{PERIOD}", headers=legacy)
     slides = Presentation(io.BytesIO(pptx.content)).slides
     assert len(slides) == 8
-    assert any("Eskom escalation requests" in shape.text for shape in slides[1].shapes if shape.has_text_frame)
+    assert not any("Eskom escalation requests" in shape.text or "Equipment inventory" in shape.text for slide in slides for shape in slide.shapes if shape.has_text_frame)
     combined = client.post("/api/leader/meeting-pack/combined.pdf", headers=legacy, data={
         "date_from": "2026-11-23", "date_to": "2026-11-29",
         "sequence_json": json.dumps([{"kind": "generated", "page": 2}, {"kind": "generated", "page": 1}]),
     })
     ordered = PdfReader(io.BytesIO(combined.content)).pages
-    assert len(ordered) == 2 and "Eskom escalation requests" in ordered[0].extract_text()
+    assert len(ordered) == 2 and "Executive summary" in ordered[0].extract_text()
+    assert "Eskom escalation requests" not in ordered[0].extract_text()
 
     for municipality, included in [("Amahlathi", True), ("Raymond Mhlaba", False)]:
         params = f"?preset=custom&{PERIOD}&municipality={municipality}"

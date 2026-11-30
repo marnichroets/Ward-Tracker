@@ -2213,7 +2213,7 @@ async def leader_meeting_pack_data(date_from: Optional[str], date_to: Optional[s
         pack = meeting_pack.build_meeting_pack(entries, roster, campaigns, date_from, date_to)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    await add_service_report(pack)
+    # Prepare Meeting is activity-only. Operational registers have separate reports.
     return pack
 
 

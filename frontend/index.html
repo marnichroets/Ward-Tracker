@@ -5060,10 +5060,7 @@ function renderMeetingPreview(pack){
     `<div class="mp-prep">Prepared ${escapeHtml(pack.generated_label)} from Ward Tracker records · ${escapeHtml(pack.scope)}</div></article>`);
   slides.push(mpSlide(pack, 2, 'Executive summary', p.label,
     `<div class="mp-tiles">${pack.tiles.map(t=>`<div class="mp-tile"><span>${escapeHtml(t.label)}</span><b>${escapeHtml(t.value)}</b><i>${escapeHtml(t.note)}</i></div>`).join('')}</div>` +
-    `<ul class="mp-list">${pack.summary.slice(0, 4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>` +
-    (pack.service_delivery || pack.service_issues ? `<div class="sd-meeting-summary">
-      ${pack.service_issues ? `<div>Service delivery · ${pack.service_issues.reported} externally reported · ${pack.service_issues.verified} verified · ${pack.service_issues.drafts} awaiting external reporting · ${pack.service_issues.resolved} resolved</div>` : ''}
-      ${pack.service_delivery ? `<div>Eskom escalation requests · ${pack.service_delivery.total} submitted · ${pack.service_delivery.new} new · ${pack.service_delivery.actioned} actioned · ${pack.service_delivery.outstanding} outstanding · ${pack.service_delivery.resolved} resolved</div>` : ''}</div>` : '')));
+    `<ul class="mp-list">${pack.summary.slice(0, 4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>`));
   const inPeriod = pack.trend.filter(w=>w.in_period).length;
   slides.push(mpSlide(pack, 3, 'Activity trend', `${pack.trend.length} Monday–Sunday weeks · the last ${plural(inPeriod, 'week is', 'weeks are')} the reporting period`,
     `<div class="mp-cols"><div>${pack.trend.some(w=>w.total) ? mpBars(pack.trend, [['completed', 'Completed activities', '#2568AE'], ['planned', 'Planned (future date)', PLANNED]]) : mpEmpty('No activities recorded in these weeks.')}</div>` +
