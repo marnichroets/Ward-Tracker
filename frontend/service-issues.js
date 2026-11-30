@@ -49,6 +49,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       service: draft.service, supply, municipality, ward: data.get('ward').trim(),
       authority: fixed[supply] || authority,
       area: data.get('area').trim(), description: data.get('description').trim(), hazard: draft.service === 'electricity' && Boolean(data.get('hazard')),
+      supplier_confirmed: draft.service === 'electricity' && Boolean(data.get('supplier_confirmed')),
     };
   }
 
@@ -107,15 +108,15 @@ function reviewContact(ctx, row) {
     let title='Who to report to', guidance='', extra='';
     if(issue.supply==='unknown'){
       title='Identify the responsible authority first';
-      guidance=issue.service==='electricity'?'Check the resident’s electricity bill to establish whether Eskom or the municipality supplies the property. Then select that supplier above.':'Establish whether the fault affects the bulk water supply or the local distribution pipes. Then select the correct category above.';
+      guidance=issue.service==='electricity'?'Check the resident’s electricity bill or prepaid receipt to establish whether Eskom or the municipality supplies the property. Then select that supplier above.':'Establish whether the fault affects the bulk water supply or the local distribution pipes. Then select the correct category above.';
     }else if(issue.supply==='bulk'){
       guidance='Report bulk water problems to Amathole District Municipality. Give the affected area and a description of the fault; ask for a reference.';
     }else if(issue.supply==='reticulation'){
       guidance='Determine whether Amathole District Municipality or Raymond Mhlaba Local Municipality is responsible for the local distribution fault. Select the responsible authority, report directly to that office, and ask for a reference.';
     }else if(issue.supply==='municipal'){
-      guidance='Report directly to the relevant municipal electricity official'+(local?' in '+local:'')+'. Provide the location and fault description and ask for a reference. Municipal faults do not go to Kevin for Eskom escalation.';
+      guidance='Only select municipal electricity if the resident’s electricity bill or prepaid receipt identifies '+(local?local+' Local Municipality':'the relevant Local Municipality')+' as the supplier. If it does not clearly identify the supplier, choose “Not sure” above. Then report to the municipal electricity official, provide the location and fault description, and ask for a reference. Municipal faults do not go to Kevin for Eskom escalation.';
     }else if(issue.supply==='eskom'){
-      guidance='Report through Eskom’s WhatsApp chatbot first. Have the customer meter number, location and fault description ready. Save the reference and any screenshot. If still unresolved after 72 hours, request escalation to Kevin.';
+      guidance='Only select Eskom if the resident’s electricity bill or prepaid receipt identifies Eskom as the supplier. Report through Eskom’s WhatsApp chatbot first. Have the customer meter number, location and fault description ready. Save the reference and any screenshot. If still unresolved after 72 hours, request escalation to Kevin.';
       extra=whatsapp;
     }
     return `<aside class="sd-guidance">${safety}<h3>${title}</h3><p>${escape(guidance)}</p>${extra}</aside>`;
@@ -148,6 +149,7 @@ function reviewContact(ctx, row) {
       'Step 1 of 2 · Identify and report the problem',
       `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
       <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'Which water supply is affected?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
+       <div class="field sd-supplier-confirmation" ${d.service !== 'electricity' || d.supply === 'unknown' ? 'hidden' : ''}><label class="sd-confirm-label"><input type="checkbox" name="supplier_confirmed" ${d.supplier_confirmed ? 'checked' : ''} ${d.service === 'electricity' && d.supply !== 'unknown' ? 'required' : ''}> I checked the resident’s electricity bill or prepaid receipt and confirmed this supplier.</label></div>
       <details class="sd-location" ${known ? '' : 'open'}><summary><span class="sd-location-name">${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')}</span><span class="sd-location-edit">Change</span></summary>
       <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
       <div class="field"><label for="sd-ward">Ward (if known)</label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div></details>
@@ -181,7 +183,14 @@ function reviewContact(ctx, row) {
   function change(ctx, form, name) {
     if (form.dataset.form !== 'issue-draft-form') return;
     const d = ctx.issueDraft;
+    const previousSupply = d.supply;
     Object.assign(d, model(d, form));
+    if (name === 'supply' && previousSupply !== d.supply) d.supplier_confirmed = false;
+    const confirmation = form.querySelector('.sd-supplier-confirmation');
+    const confirmationInput = form.elements.supplier_confirmed;
+    confirmation.hidden = d.service !== 'electricity' || d.supply === 'unknown';
+    confirmationInput.required = !confirmation.hidden;
+    confirmationInput.checked = Boolean(d.supplier_confirmed);
     const locked = authorityLocked(d);
     form.elements.authority.value = d.authority;
     form.elements.authority.readOnly = locked;
@@ -198,7 +207,7 @@ function reviewContact(ctx, row) {
     const d = ctx.issueDraft;
     if (form) Object.assign(d, model(d, form));
     if (!ctx.token) { login(ctx); return; }
-    const fields = Object.fromEntries(['service', 'supply', 'area', 'description', 'municipality', 'ward', 'authority', 'hazard']
+    const fields = Object.fromEntries(['service', 'supply', 'area', 'description', 'municipality', 'ward', 'authority', 'hazard', 'supplier_confirmed']
       .map((key) => [key, d[key]]));
     const row = d.id
       ? await json(ctx, `${prefix}/${d.id}`, 'PUT', {...fields, version: d.version})
