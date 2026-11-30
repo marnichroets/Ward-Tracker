@@ -112,6 +112,9 @@ export const SCENARIOS = {
       edit.closest('details').open=true;
       edit.click();
       const form=await waitFor(root+' [data-form="inventory-save"]');
+      // The edit click is handled by an async delegated action. Let its busy
+      // guard release before submitting the newly rendered form.
+      await pause();
       form.querySelector('[data-sd=inventory-plus]').click();
       form.requestSubmit();
       for(let i=0;i<60&&!document.querySelector(root+' .sd-message')?.textContent.includes('Inventory saved');i++)await pause();
