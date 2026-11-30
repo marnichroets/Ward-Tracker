@@ -23,18 +23,16 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   const issuePath = id => `${prefix}/${encodeURIComponent(id)}`;
   const back = () => action('issues', '← All issues', 'link');
 
-  function guidance(service, supply, hazard) {
-    const electricity = service === 'electricity';
+  function guidance(service, supply) {
     const advice = {
       bulk:'Report bulk water supply faults to Amathole District Municipality.',
       reticulation:'Confirm who manages the local pipes. Report directly to that water authority.',
       municipal:'Report directly to the municipal electricity official.',
-      eskom:'Report via Eskom WhatsApp.' +
-        (hazard ? '' : ' Kevin can review an unresolved request 72 hours after reporting.'),
+      eskom:'Report via Eskom WhatsApp. If still unresolved after 72 hours, request Kevin’s review.',
     };
-    const safe = electricity ? '<p>For immediate electrical danger, keep clear and contact the provider or emergency services immediately.</p>' : '';
     const link = supply === 'eskom' ? '<a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Eskom WhatsApp · 0860 037 566</a>' : '';
-    return `<aside class="sd-guidance">${hazard ? safe : ''}<p>${advice[supply] || (electricity ? 'Check the electricity bill or prepaid receipt to identify the supplier.' : 'Check whether the fault affects bulk supply or local pipes.')}</p>${link}${hazard ? '' : safe}</aside>`;
+    const instruction = advice[supply] || (service === 'water' ? 'Check whether the fault affects bulk supply or local pipes.' : '');
+    return instruction ? `<aside class="sd-guidance"><p>${instruction}</p>${link}</aside>` : '';
   }
 
   function formValue(form, field) {
@@ -46,9 +44,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     if (field === 'service') e.supply.innerHTML = options(supplies[e.service.value], 'unknown');
     if (field === 'service' || field === 'supply') {
       e.authority.value = '';
-      e.supplier_confirmed.checked = false;
     }
-    const electricity = e.service.value === 'electricity';
     const supply = e.supply.value;
     const municipal = ['Amahlathi', 'Raymond Mhlaba'].find(name => name.toLowerCase() === e.municipality.value.trim().toLowerCase());
     const authority = supply === 'bulk' ? 'Amathole District Municipality' : supply === 'eskom' ? 'Eskom' :
@@ -56,17 +52,16 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     e.authority.readOnly = Boolean(authority);
     if (authority) e.authority.value = authority;
     else if (field === 'municipality' && supply === 'municipal') e.authority.value = '';
-    if (!electricity) e.hazard.checked = false;
     const reported = e.reported_external.value === 'yes';
-    const confirmedSupplier = electricity && supply !== 'unknown';
-    const whatsapp = supply === 'eskom' && !e.hazard.checked;
+    const whatsapp = supply === 'eskom';
     form.querySelector('.sd-authority-field').hidden = Boolean(authority) || supply === 'unknown';
-    form.querySelector('.sd-supplier-confirmation').hidden = !confirmedSupplier;
-    e.supplier_confirmed.required = confirmedSupplier;
-    form.querySelector('.sd-hazard-field').hidden = !electricity;
+    const electricity = e.service.value === 'electricity';
+    form.querySelector('.sd-supplier-hint').hidden = !electricity;
+    if (electricity) e.supply.setAttribute('aria-describedby', 'sd-supplier-hint');
+    else e.supply.removeAttribute('aria-describedby');
     form.querySelector('.sd-report-fields').hidden = !reported;
     form.querySelector('.sd-meter-field').hidden = supply !== 'eskom';
-    form.querySelector('.sd-routing-live').innerHTML = guidance(e.service.value, supply, e.hazard.checked);
+    form.querySelector('.sd-routing-live').innerHTML = guidance(e.service.value, supply);
     form.querySelector('.sd-record-location summary').textContent =
       [e.ward.value.trim(), e.municipality.value.trim()].filter(Boolean).join(' · ') || 'Ward and municipality';
     e.reported.required = reported;
@@ -88,11 +83,10 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         </details>
         <div class="sd-record-fields">
           <div class="field"><label for="sd-service">Service</label><select name="service" id="sd-service">${options({water:'Water', electricity:'Electricity'}, d.service)}</select></div>
-          <div class="field"><label for="sd-supply">Supply</label><select name="supply" id="sd-supply">${options(supplies[d.service], d.supply)}</select></div>
+          <div class="field"><label for="sd-supply">Supply</label><select name="supply" id="sd-supply">${options(supplies[d.service], d.supply)}</select>
+          <small class="sd-supplier-hint" id="sd-supplier-hint" hidden>Check the electricity bill or prepaid receipt. Choose Not sure if the supplier is unclear.</small></div>
         </div>
         <div class="sd-authority-field" hidden>${input('authority', 'Confirmed responsible authority', 160)}</div>
-        <label class="sd-check sd-supplier-confirmation" hidden><input type="checkbox" name="supplier_confirmed" ${d.supplier_confirmed ? 'checked' : ''}> I confirmed the supplier on the electricity bill or prepaid receipt.</label>
-        <label class="sd-check sd-hazard-field" hidden><input type="checkbox" name="hazard" ${d.hazard ? 'checked' : ''}> Immediate electrical danger</label>
         <div class="sd-routing-live"></div>
         <div class="field"><label for="sd-reported-external">Reported to the authority?</label><select name="reported_external" id="sd-reported-external">${options({no:'Not yet', yes:'Yes'}, d.reported_external || 'no')}</select></div>
         <div class="sd-report-fields" hidden>
@@ -114,8 +108,9 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     const d = ctx.issueDraft;
     const e = form.elements;
     const fields = Object.fromEntries(['service','supply','area','description','ward','municipality','authority'].map(key => [key, formValue(form, key)]));
-    fields.hazard = fields.service === 'electricity' && e.hazard.checked;
-    fields.supplier_confirmed = fields.service === 'electricity' && e.supplier_confirmed.checked;
+    if (d.hazard && fields.service === 'electricity') fields.hazard = true;
+    // Choosing a named supplier after the bill guidance is the confirmation.
+    fields.supplier_confirmed = fields.service === 'electricity' && ['municipal', 'eskom'].includes(fields.supply);
     const reference = formValue(form, 'reference');
     const reported = e.reported_external.value === 'yes';
     if (reported && (fields.supply === 'unknown' || !fields.authority)) throw new Error('Confirm the responsible authority before recording external reporting.');
@@ -203,7 +198,6 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         ${[['reference','Eskom reference'],['meter','Customer meter number'],['ward','Ward'],['municipality','Municipality']]
           .filter(([name]) => !row[name] && !row[`has_${name}`]).map(([name,label]) =>
             `<div class="field"><label for="sd-escalate-${name}">${label}</label><input name="${name}" id="sd-escalate-${name}" maxlength="${name === 'meter' ? 120 : 160}" required></div>`).join('')}
-        <label class="sd-check"><input type="checkbox" required> Fault is still unresolved</label>
         <button class="btn primary">Request Kevin’s review</button></form>`}</section>`;
   }
 

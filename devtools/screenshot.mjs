@@ -103,8 +103,10 @@ function serviceReportingFlow(service, supply, hours, followUp = false) {
       set(form, 'authority', 'Amathole District Municipality');
     }
     if ('${service}' === 'electricity') {
-      form.elements.supplier_confirmed.checked = true;
-      await expect('.sd-guidance', 'immediately');
+      await expect('.sd-supplier-hint', 'electricity bill or prepaid receipt');
+      if (form.elements.supplier_confirmed || form.elements.hazard) throw new Error('Removed electricity controls are still present');
+    } else if (!form.querySelector('.sd-supplier-hint').hidden) {
+      throw new Error('Electricity guidance is visible for a water issue');
     }
     if ('${supply}' === 'eskom' && !document.querySelector(root + ' a[href="https://wa.me/27860037566"]')) throw new Error('Missing approved Eskom link');
     ${followUp ? `
@@ -134,7 +136,7 @@ function serviceReportingFlow(service, supply, hours, followUp = false) {
     if ('${supply}' === 'eskom' && ${hours} < -72) {
       if (!escalation) throw new Error('Eligible escalation missing');
       set(escalation,'meter','12345678901');
-      escalation.querySelector('[type="checkbox"]').checked = true;
+      if (escalation.querySelector('[type="checkbox"]')) throw new Error('Escalation asks for redundant confirmation');
       escalation.requestSubmit();
       for(let i=0; i<50 && !document.querySelector(root).textContent.includes('Awaiting Kevin’s review'); i++) await pause();
       if (!document.querySelector(root).textContent.includes('Awaiting Kevin’s review')) throw new Error('Escalation not saved');
@@ -374,6 +376,8 @@ export const SCENARIOS = {
       set(form,'supply','municipal');
       form.elements.supply.dispatchEvent(new Event('change',{bubbles:true}));
       await expect('.sd-guidance','municipal electricity official');
+      await expect('.sd-supplier-hint','electricity bill or prepaid receipt');
+      if (form.elements.supplier_confirmed || form.elements.hazard) throw new Error('Removed electricity controls are still present');
       if(!form.elements.authority.value.includes(form.elements.municipality.value))throw new Error('Municipal authority was not populated');
       if(document.querySelector(root+' [data-sd*="copy"]'))throw new Error('Copy action still present');
       return {simpleForm:true, municipalityPrefilled:true};` },
@@ -586,6 +590,8 @@ export const SCENARIOS = {
 };
 
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+SCENARIOS['service-assistant-desktop'] = {...SCENARIOS['service-assistant-phone'], vp:DESKTOP};
 
 async function cdpSession(wsUrl) {
   const ws = new WebSocket(wsUrl);

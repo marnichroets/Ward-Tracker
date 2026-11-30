@@ -218,7 +218,7 @@
       run(ctx, event.submitter, () => submit(ctx, event.target));
     });
     root.addEventListener('change', (event) => {
-      if (['service', 'supply', 'ward', 'municipality', 'hazard', 'reported_external'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
+      if (['service', 'supply', 'ward', 'municipality', 'reported_external'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
         issues.change(contexts.get(root), event.target.form, event.target.name);
       }
     });
