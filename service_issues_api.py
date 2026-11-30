@@ -11,6 +11,7 @@ from pymongo.errors import DuplicateKeyError
 
 import service_delivery as sd
 import service_issues as si
+from service_contacts import register_contact_routes
 
 LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority", "owner_name",
                "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard")
@@ -19,6 +20,8 @@ DETAIL_FIELDS = (*LIST_FIELDS, "description", "channel", "official", "reference"
 
 
 def register_issue_routes(router, *, database, access, prepare_image, escalations):
+    register_contact_routes(router, database=database, access=access)
+
     def collection():
         return database()[si.COLLECTION]
 

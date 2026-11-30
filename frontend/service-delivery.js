@@ -82,6 +82,7 @@
     });
     ctx.token = token;
     if (ctx.issueDraft) return issues.saveDraft(ctx);
+    if (ctx.issuePane === 'contacts') return issues.openContacts(ctx);
     if (ctx.issuePane === 'calendar') return openCalendar(ctx);
     if (ctx.issuePane === 'eskom') return list(ctx);
     if (ctx.issuePane === 'inventory') return inventory.open(ctx);

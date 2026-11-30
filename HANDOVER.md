@@ -40,3 +40,7 @@ An updated local preview was started and health-checked on port 8766. From the r
 ## Next implementation step
 
 Exercise the three role flows in Chrome, add synthetic inventory fixtures, and build the approval-backed contact directory. Then deliver and inspect the actual Excel, PDF and PowerPoint samples.
+
+## ChatGPT takeover, stage 1
+
+New isolated branch `dev/executive-takeover` starts at `3777566`. Added authenticated contact suggestions, leadership approval/deactivation, verified timestamp, and matching office contact actions in the reporting assistant. Public built-in channels remain unchanged. Contact corrections are new suggestions; leadership deactivates superseded entries. No real contact details seeded. Added targeted privacy/validation tests. Tests and browser review must be run against this new commit; prior Codex results are not evidence for new changes. Remaining: full mobile and export QA, inventory PDF/meeting integration, PHO mapping, service overview filters, further workflow polish.

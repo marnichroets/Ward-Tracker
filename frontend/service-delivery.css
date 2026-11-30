@@ -155,3 +155,15 @@
 .inventory-row legend{font-weight:bold}
 .inventory-row input[type=number]{width:82px}
 @media(max-width:520px){.sd-heading{padding:12px 0;gap:5px}.sd-heading h1,.op-header h1{font-size:26px}.sd-panel{padding:12px}.sd-entry{margin:12px 0;padding:12px}}
+
+/* Contact directory: compact work cards, clear text links, touch-friendly controls. */
+.sd-contact-entry{padding:14px 0;border-top:1px solid var(--line)}
+.sd-contact-card{display:grid;gap:6px;padding:12px 0;overflow-wrap:anywhere;min-width:0}
+.sd-contact-card p{margin:0;font-size:14px;color:#43566b;line-height:1.5}
+.sd-contact-card small{color:#43566b;font-size:12px}
+.sd-contact-actions{display:flex;gap:8px;flex-wrap:wrap}
+.sd-contact-actions a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid #cbd9e6;border-radius:8px;color:#174e83;background:#fff;text-decoration:none;font-weight:650;font-size:14px}
+.sd-contact-actions a:hover{background:#edf5ff}
+.sd-contact-actions a:focus-visible,.sd-module button:focus-visible,.sd-module input:focus-visible,.sd-module select:focus-visible{outline:2px solid #2165aa;outline-offset:3px}
+@media(max-width:430px){.sd-contact-actions a{flex:1 1 auto;justify-content:center}.sd-contact-entry .btn{margin-top:6px}}
+@media(prefers-reduced-motion:reduce){.sd-module *, .sd-module *::before,.sd-module *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
