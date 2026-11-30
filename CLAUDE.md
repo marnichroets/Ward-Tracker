@@ -62,17 +62,23 @@ tool.
 
 ## Roles & access
 
-- **Candidate** — no authentication today: candidate routes trust the
-  client-supplied `person_id` (roster slug). This is a known **high-priority
-  security issue** (finding S1 in `docs/PHO_UPGRADE_PLAN.md`); the agreed
-  remediation is per-candidate access codes. Do not widen what an
-  unauthenticated candidate route can do.
+- **Councillors / candidates** — select an existing roster identity; no
+  password, PIN or separate Service Delivery access code. This is an
+  explicit owner decision. Anyone with the app link can select another
+  councillor's identity, so the impersonation risk is accepted. Do not add
+  per-candidate credentials without fresh owner approval. Keep the
+  existing roster canonicalization and do not widen unauthenticated routes.
 - **Coordinator (admin)** — shared `ADMIN_PIN` → JWT `role=admin`
   (`require_admin`), 30-day expiry.
-- **Coordinator Leader** — shared leader PIN → JWT `role=coordinator_leader`
-  (`require_leader`), read-only leadership dashboard/reports.
-- **PHO** — not built yet. Agreed direction: individually authenticated,
-  read-only accounts; never the shared leader PIN long-term.
+- **Coordinator Leader (Kevin)** — existing protected leader PIN → JWT
+  `role=coordinator_leader` (`require_leader`). The same token provides
+  leadership and Service Delivery oversight; no second service code.
+- **PHO** — individually provisioned username/password account with
+  `role=pho_viewer`; salted scrypt hash, eight-hour session, server-side
+  account/token-version checks and read-only aggregate dashboard. Current
+  data scope is Ntsikana Constituency only, not province-wide. The account
+  provisioning script is `scripts/provision_pho_account.py`; no account is
+  provisioned and the feature is not deployed yet.
 
 ## Core workflow
 

@@ -706,3 +706,50 @@ Refine the existing tokens rather than replace them (`--navy #153B63`,
   shell files change.
 - **Data:** local/test MongoDB with synthetic data only. No production
   requests of any kind.
+
+## 11. Owner decisions and implementation status — 2026-11-30
+
+### Councillor identity decision (supersedes the earlier R3 proposal)
+
+The owner explicitly chose roster-name selection without passwords, PINs or
+separate Service Delivery access codes for councillors. Do not implement
+per-candidate access codes or passwords unless the owner changes this
+decision. This accepts the known impersonation risk: anyone with the app
+link can select another councillor's roster identity. Service Delivery
+issues remain scoped to the selected roster record, and inactive roster
+members are rejected. The existing `service_councillor_credentials`
+collection is left untouched but is no longer read by the application.
+
+Kevin continues to use the existing protected Constituency Leader PIN.
+There is no second Service Delivery leadership code.
+
+### PHO viewer implementation
+
+- Individual accounts are stored in the `staff_accounts` collection with
+  role `pho_viewer`; no public registration endpoint exists.
+- Passwords use salted `hashlib.scrypt` hashes. Plaintext passwords are
+  never stored. `scripts/provision_pho_account.py` creates or rotates an
+  account and increments `token_version` to invalidate previous sessions.
+- PHO sessions expire after eight hours. Every dashboard request checks the
+  account's current role, disabled flag and token version. Five failed
+  sign-in attempts per IP are allowed in a 15-minute window.
+- PHO does not reuse Kevin's leader token and does not call the detailed
+  leadership endpoints. It receives only a dedicated read-only aggregate
+  payload: activity trend, participation counts, capture totals,
+  municipality totals, and service/escalation register counts. It does not
+  receive councillor activity rows, resident details, meter numbers,
+  Eskom references, evidence or mutation controls.
+- The current dashboard is explicitly scoped to the configured
+  `CONSTITUENCY` (currently Ntsikana by default). It is not a province-wide
+  dataset and must never be labelled as provincial totals.
+- The account-provisioning script creates the unique username index only
+  when an operator runs it. Application startup does not create a new
+  production collection or index.
+
+### Release status
+
+Implementation is in progress on `dev/pho-premium-upgrade`. It is not
+deployed. No PHO account has been provisioned. No production credentials,
+environment variables or records have been changed. The legacy service
+credential records are preserved and unused; no migration or deletion is
+performed.
