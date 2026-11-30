@@ -91,6 +91,7 @@ from activity_records import (
 import official_capture
 import leadership_reporting
 import meeting_pack
+from inventory import summary as inventory_summary
 import meeting_attachments
 import pdf_page_preview
 import people_directory
@@ -2207,13 +2208,23 @@ async def leader_trend_report_pdf(
 # Monday-Sunday week. All three routes build the same pack (meeting_pack.
 # build_meeting_pack -> leadership_reporting.build_dashboard), so the
 # preview, the PDF and the PowerPoint always show the same figures.
-async def leader_meeting_pack_data(date_from: Optional[str], date_to: Optional[str]) -> dict:
+async def leader_meeting_pack_data(date_from: Optional[str], date_to: Optional[str], include_inventory: bool = False) -> dict:
     entries, roster, campaigns = await leadership_dataset()
     try:
         pack = meeting_pack.build_meeting_pack(entries, roster, campaigns, date_from, date_to)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
     await add_service_report(pack)
+    if include_inventory:
+        stored = await db["inventory_register"].find_one({"_id": "register"}) or {}
+        holders = dict(stored.get("holders", {}))
+        for person in roster:
+            if person.get("active") is not False:
+                holder_id = str(person.get("id") or person.get("_id") or "")
+                if holder_id:
+                    holders.setdefault(holder_id, {"items": [], "confirmed_at": None, "request_2027": ""})
+        pack["inventory"] = inventory_summary(list(holders.values()))
+        pack["inventory"]["holder_count"] = len(holders)
     return pack
 
 
@@ -2221,18 +2232,20 @@ async def leader_meeting_pack_data(date_from: Optional[str], date_to: Optional[s
 async def leader_meeting_pack(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    include_inventory: bool = False,
     _: bool = Depends(require_leader),
 ):
-    return await leader_meeting_pack_data(date_from, date_to)
+    return await leader_meeting_pack_data(date_from, date_to, include_inventory)
 
 
 @app.get("/api/leader/meeting-pack.pdf")
 async def leader_meeting_pack_pdf(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    include_inventory: bool = False,
     _: bool = Depends(require_leader),
 ):
-    pack = await leader_meeting_pack_data(date_from, date_to)
+    pack = await leader_meeting_pack_data(date_from, date_to, include_inventory)
     return StreamingResponse(
         iter([meeting_pack.meeting_pack_pdf_bytes(pack)]),
         media_type="application/pdf",
@@ -2287,6 +2300,7 @@ async def leader_meeting_pack_combined_pdf(
     date_to: str = Form(...),
     files: List[UploadFile] = File(default=[]),
     sequence_json: Optional[str] = Form(None),
+    include_inventory: bool = Form(False),
     _: bool = Depends(require_leader),
 ):
     """Assemble the requested slide/page order without persisting attachments."""
@@ -2318,7 +2332,7 @@ async def leader_meeting_pack_combined_pdf(
     finally:
         for file in files:
             await file.close()
-    pack = await leader_meeting_pack_data(date_from, date_to)
+    pack = await leader_meeting_pack_data(date_from, date_to, include_inventory)
     try:
         combined = meeting_attachments.combine_meeting_pdf(
             meeting_pack.meeting_pack_pdf_bytes(pack), attachments, sequence=sequence
@@ -2343,9 +2357,10 @@ async def leader_meeting_pack_combined_pdf(
 async def leader_meeting_pack_pptx(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    include_inventory: bool = False,
     _: bool = Depends(require_leader),
 ):
-    pack = await leader_meeting_pack_data(date_from, date_to)
+    pack = await leader_meeting_pack_data(date_from, date_to, include_inventory)
     return StreamingResponse(
         iter([meeting_pack.meeting_pack_pptx_bytes(pack)]),
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",

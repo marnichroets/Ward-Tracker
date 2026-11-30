@@ -20,7 +20,7 @@
       const id=++seed, activities=[];
       for(let week=0;week<12;week++){
         const n=(id*7+week*3)%6;
-        if((id+week)%5===0) continue;
+        if(id%7===0||(id%5===0&&week<4)||(id+week)%5===0) continue;
         for(let k=0;k<n;k++) activities.push({week,kind:categories[(id+week+k)%3],planned:week===0&&k===n-1&&id%3===0});
       }
       const issue=id%4===0?{week:id%12,confirmed:id%8!==0,followup:id%3===0,resolved:id%7===0}:null;

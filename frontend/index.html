@@ -1802,6 +1802,7 @@
             </select>
           </div>
         </div>
+        <label class="meeting-inventory-toggle"><input type="checkbox" id="meetingInventory"> Include inventory and 2027 equipment requirements</label>
         <p class="meeting-dates" id="meetingDates" aria-live="polite"></p>
         <p class="meeting-note" id="meetingNote" hidden></p>
       </section>
@@ -1812,7 +1813,7 @@
           <button type="button" class="btn primary" id="meetingPdfBtn">Download PDF</button>
           <button type="button" class="btn primary" id="meetingPptxBtn">Download PowerPoint</button>
         </div>
-        <p class="leader-report-hint"><strong>These two downloads contain only the standard eight slides.</strong> For your added PDFs, removed pages or rearranged order, use <strong>Download customised PDF</strong> below.</p>
+        <p class="leader-report-hint"><strong>These downloads contain the standard slides and the optional inventory summary.</strong> For your added PDFs, removed pages or rearranged order, use <strong>Download customised PDF</strong> below.</p>
         <div class="meeting-attachments" aria-labelledby="meetingAttachTitle">
           <h3 id="meetingAttachTitle">Add other PDFs (optional)</h3>
           <p class="leader-report-desc">Add PDF pages to your meeting deck, then drag the slides into your preferred order below. Files are processed for the download only, not stored in Ward Tracker.</p>
@@ -1822,7 +1823,7 @@
           <input id="meetingFiles" type="file" accept=".pdf,application/pdf" multiple class="meeting-file-input" aria-label="Select PDF files to include">
           <ul id="meetingFileList" class="meeting-file-list" aria-label="Uploaded PDF documents"></ul>
           <button type="button" class="btn primary meeting-combine-action" id="meetingCombinedPdfBtn" disabled>Download customised PDF · 8 pages</button>
-          <p class="leader-report-hint">This download follows the exact slide order below. The regular PDF and editable PowerPoint above always contain the standard eight slides; PDFs you add are not converted to PowerPoint.</p>
+          <p class="leader-report-hint">This download follows the exact slide order below. The regular PDF and editable PowerPoint above contain the standard slides and the selected optional section; PDFs you add are not converted to PowerPoint.</p>
         </div>
         <div class="status" id="meetingStatus"></div>
       </section>
@@ -4791,7 +4792,9 @@ function meetingWeekOptionLabel(weekKey){
 }
 function meetingParams(){
   const period = meetingPeriod();
-  return new URLSearchParams({date_from: period.from, date_to: period.to});
+  const params = new URLSearchParams({date_from: period.from, date_to: period.to});
+  if($('meetingInventory')?.checked) params.set('include_inventory','true');
+  return params;
 }
 function meetingFilename(ext){
   const period = meetingPeriod();
@@ -4811,7 +4814,7 @@ let meetingDeckOrder = []; // keys "g:1" or "a:file-id:page-number"
 let meetingGeneratedSlideHtml = [];
 let meetingAddingFiles = false;
 let meetingDragSource = -1;
-const MEETING_SLIDE_TITLES = ['Title', 'Executive summary', 'Activity trend', 'Municipalities and wards', 'Councillor participation', 'Completed and planned', 'Records to review', 'Current planning update'];
+const MEETING_SLIDE_TITLES = ['Title', 'Executive summary', 'Activity trend', 'Municipalities and wards', 'Councillor participation', 'Completed and planned', 'Records to review', 'Current planning update', 'Equipment and 2027 requirements'];
 const MEETING_MAX_FILE_BYTES = 25*1024*1024;
 const MEETING_MAX_TOTAL_BYTES = 100*1024*1024;
 const MEETING_MAX_PAGES = 100;
@@ -4940,6 +4943,7 @@ async function downloadCombinedMeetingPack(){
     const period=meetingPeriod();
     const form=new FormData();form.append('date_from',period.from);form.append('date_to',period.to);
     form.append('sequence_json',JSON.stringify(meetingSequence()));
+    if($('meetingInventory')?.checked) form.append('include_inventory','true');
     meetingAttachments.forEach(a=>form.append('files',a.file,a.file.name));
     const response=await fetch(API_BASE+'/api/leader/meeting-pack/combined.pdf',{method:'POST',headers:leaderHeaders(),body:form});
     if(!response.ok){
@@ -5031,7 +5035,7 @@ async function downloadMeetingPack(btn, ext, idleLabel){
 }
 // --- preview cards: the pack's own wording and figures, slide by slide ---
 function mpFoot(pack, n){
-  return `<div class="mp-foot"><span>${escapeHtml(pack.constituency)} · ${escapeHtml(pack.title)} · ${escapeHtml(pack.period.short_label)}</span><span>${n} / 8</span></div>`;
+  return `<div class="mp-foot"><span>${escapeHtml(pack.constituency)} · ${escapeHtml(pack.title)} · ${escapeHtml(pack.period.short_label)}</span><span>${n} / ${pack.inventory ? 9 : 8}</span></div>`;
 }
 function mpSlide(pack, n, title, sub, body){
   return `<article class="mp-slide" aria-label="Slide ${n}: ${escapeHtml(title)}"><img class="mp-logo" src="da-logo.png" alt=""><h3>${escapeHtml(title)}</h3>` +
@@ -5118,8 +5122,20 @@ function renderMeetingPreview(pack){
     `<p class="mp-h4" style="margin-top:2cqw">Active and planned campaigns (${up.campaigns.length})</p>` +
     (up.campaigns.length ? `<div class="mp-tiles">${up.campaigns.slice(0,3).map(c=>`<div class="mp-tile"><i><b style="font-size:1.5cqw">${escapeHtml(c.name)}</b></i><i>${escapeHtml(c.dates)} · ${escapeHtml(c.status)}</i></div>`).join('')}</div>`
       : mpEmpty('No active or planned campaigns.'))));
+  if(pack.inventory){
+    const inv=pack.inventory;
+    const rows=Object.entries(inv.categories).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+    const cut=Math.ceil(rows.length/2);
+    const tiles=[['Recorded equipment',inv.total],['Damaged / unusable',inv.damaged],['Awaiting confirmation',inv.unconfirmed],['2027 requests',inv.requests]];
+    slides.push(mpSlide(pack,9,'Equipment and 2027 requirements','Current inventory snapshot - separate from activity period',
+      '<div class="mp-inventory-metrics">'+tiles.map(([label,value])=>'<div class="mp-tile"><span>'+escapeHtml(label)+'</span><b>'+escapeHtml(value)+'</b></div>').join('')+'</div>'+
+      '<p class="mp-h4">Recorded equipment by category</p>'+
+      (rows.length?'<div class="mp-inventory-tables">'+mpTable(['Equipment','Qty'],rows.slice(0,cut),[1])+(rows.length>cut?mpTable(['Equipment','Qty'],rows.slice(cut),[1]):'')+'</div>':mpEmpty('No equipment allocations have been recorded.'))+
+      '<p class="mp-inventory-note">Self-reported quantities; confirm outstanding holdings before ordering additional equipment.</p>'));
+  }
+  const changedCount = meetingGeneratedSlideHtml.length && meetingGeneratedSlideHtml.length !== slides.length;
   meetingGeneratedSlideHtml = slides;
-  if(!meetingDeckOrder.length) meetingDeckOrder = meetingDefaultDeck();
+  if(changedCount || !meetingDeckOrder.length) meetingDeckOrder = meetingDefaultDeck();
   meetingRenderDeck();
   $('meetingDates').textContent = p.label;
 }
@@ -5265,6 +5281,12 @@ $('leaderNavMeeting').onclick = openLeaderMeeting;
 $('leaderMeetingBack').onclick = leaderDetailBack;
 $('meetingWeek').onchange = loadMeetingPreview;
 $('meetingLength').onchange = loadMeetingPreview;
+$('meetingInventory').onchange = ()=>{
+  if(meetingDeckHasChanges() && !confirm('Changing the optional section resets the slide order. Uploaded files will be retained. Continue?')){
+    $('meetingInventory').checked=!$('meetingInventory').checked;return;
+  }
+  loadMeetingPreview();
+};
 $('meetingPdfBtn').onclick = ()=>downloadMeetingPack($('meetingPdfBtn'), 'pdf', 'Download PDF');
 $('meetingPptxBtn').onclick = ()=>downloadMeetingPack($('meetingPptxBtn'), 'pptx', 'Download PowerPoint');
 $('meetingCombinedPdfBtn').onclick = downloadCombinedMeetingPack;

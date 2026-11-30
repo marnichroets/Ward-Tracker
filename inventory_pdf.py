@@ -21,7 +21,7 @@ def inventory_pdf(holders, totals, *, demo=False, now=None):
     output = BytesIO()
     width, height = landscape(A4)
     margin = 36
-    usable = width - 2 * margin
+    usable = width - 2 * margin - 12
     doc = SimpleDocTemplate(output, pagesize=(width, height), leftMargin=margin,
                             rightMargin=margin, topMargin=54, bottomMargin=40,
                             title="Ntsikana equipment inventory", author="Ntsikana Ward Tracker")

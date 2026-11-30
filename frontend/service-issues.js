@@ -133,14 +133,15 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       <div class="fieldgrid">
         <div class="field"><label for="sd-supply">Supply</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
         <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
-        <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required value="${escape(d.area)}"></div>
-        <div class="field"><label for="sd-ward">Ward <small>(if known)</small></label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div>
       </div>
-      <div class="field"><label for="sd-description">Brief fault description</label>
-      <textarea name="description" id="sd-description" rows="3" maxlength="1200" required>${escape(d.description)}</textarea></div>
-      <div class="field"><label for="sd-authority">Confirmed authority or responsible official</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${fixed[d.supply] ? 'readonly' : ''}></div>
-      ${d.service === 'electricity' ? '<p>For an immediate electrical hazard, keep clear and contact the supplier’s emergency line or local emergency services immediately.</p>' : ''}
       <div class="sd-routing-live">${routing(ctx, d)}</div>
+      ${d.service === 'electricity' ? '<small class="sd-safety-note">For an electrical hazard, keep clear and contact the supplier’s emergency line or local emergency services immediately.</small>' : ''}
+      <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" placeholder="Village, street or suburb" maxlength="160" required value="${escape(d.area)}"></div>
+      <div class="field"><label for="sd-description">Brief fault description</label>
+      <textarea name="description" id="sd-description" rows="2" maxlength="1200" placeholder="What is happening?" required>${escape(d.description)}</textarea></div>
+      <details class="sd-draft-details" ${d.supply==='unknown'?'open':''}><summary>Ward and responsible authority</summary>
+      <div class="field"><label for="sd-ward">Ward <small>(if known)</small></label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div>
+      <div class="field"><label for="sd-authority">Confirmed authority or responsible official</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${fixed[d.supply] ? 'readonly' : ''}></div></details>
       <div class="sd-actions">${action('issue-copy-draft', 'Copy reporting message')}<button class="btn primary">Save as draft</button></div></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', '← Back', 'link'));
@@ -198,10 +199,39 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     listing(ctx);
   }
 
+
+  function oversightFilters(ctx, rows) {
+    if(!ctx.leader)return '';
+    const f=ctx.issueSearch||{};
+    const options=key=>Object.fromEntries([['','All'],...Array.from(new Set(rows.map(r=>r[key]).filter(Boolean))).sort().map(v=>[v,v])]);
+    const due=rows.filter(r=>r.reported_at&&!r.resolved_at&&r.followup_at&&Date.parse(r.followup_at)<=Date.now()).length;
+    const upcoming=rows.filter(r=>r.reported_at&&!r.resolved_at&&r.followup_at&&Date.parse(r.followup_at)>Date.now()).length;
+    const interval=7*86400000, now=Date.now();
+    const buckets=Array.from({length:4},(_,i)=>{const lo=now-(4-i)*interval,hi=now-(3-i)*interval;
+      return ['Reported','Resolved'].map((_,j)=>rows.filter(r=>{const t=Date.parse(r[j?'resolved_at':'reported_at']);return t>=lo&&t<hi}).length)});
+    return '<section class="sd-panel sd-oversight"><h2>Follow-up priorities</h2><div class="sd-followup-counts">'+
+      action('issue-due','Overdue follow-ups ('+due+')','outline','data-value="overdue"')+
+      action('issue-due','Upcoming follow-ups ('+upcoming+')','outline','data-value="upcoming"')+'</div>'+
+      '<details class="sd-draft-details"><summary>Reporting trend · last 28 days</summary><table class="sd-trend-table"><thead><tr><th>7-day interval</th><th>Reported</th><th>Resolved</th></tr></thead><tbody>'+
+      buckets.map((b,i)=>'<tr><th scope="row">'+(i===3?'Last 7 days':(4-i)+' weeks ago')+'</th><td>'+b[0]+'</td><td>'+b[1]+'</td></tr>').join('')+'</tbody></table></details>'+
+      '<details class="sd-draft-details" '+(Object.values(f).some(Boolean)?'open':'')+'><summary>Search and filters</summary>'+
+      '<form data-form="issue-search"><div class="field"><label for="sd-query">Area, authority or councillor</label><input id="sd-query" name="query" value="'+escape(f.query||'')+'" placeholder="Search issues"></div>'+
+      '<div class="fieldgrid"><div class="field"><label for="sd-filter-municipality">Municipality</label><select id="sd-filter-municipality" name="municipality">'+selected(options('municipality'),f.municipality||'')+'</select></div>'+
+      '<div class="field"><label for="sd-filter-owner">Councillor</label><select id="sd-filter-owner" name="owner_name">'+selected(options('owner_name'),f.owner_name||'')+'</select></div>'+
+      '<div class="field"><label for="sd-filter-service">Service</label><select id="sd-filter-service" name="service">'+selected({'':'All',water:'Water',electricity:'Electricity'},f.service||'')+'</select></div></div>'+
+      '<div class="sd-actions"><button class="btn primary">Apply filters</button>'+action('issue-clear-search','Clear filters','link')+'</div></form></details></section>';
+  }
+
   function listing(ctx) {
     const result = ctx.issueData;
     const key = ctx.issueFilter;
     const records = result.issues.filter((row) => {
+      const f=ctx.issueSearch||{};
+      if(f.query&&!([row.area,row.authority,row.owner_name,row.municipality].join(' ').toLowerCase().includes(f.query.toLowerCase())))return false;
+      if(['municipality','owner_name','service'].some(k=>f[k]&&f[k]!==row[k]))return false;
+      if(ctx.issueDue&&(!row.reported_at||row.resolved_at||!row.followup_at))return false;
+      if(ctx.issueDue==='overdue'&&Date.parse(row.followup_at)>Date.now())return false;
+      if(ctx.issueDue==='upcoming'&&Date.parse(row.followup_at)<=Date.now())return false;
       if (key === 'drafts') return !row.reported_at;
       if (key === 'reported') return row.reported_at;
       if (key === 'verified') return row.verified_at;
@@ -210,7 +240,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     });
     draw(ctx, ctx.leader ? 'Service delivery overview' : 'My service delivery issues',
       ctx.leader ? 'Constituency oversight and reporting accountability.' : 'Confirm reports you have made and keep track of follow-ups.',
-      `${filters(ctx, result)}<section class="sd-panel sd-case-list">
+      `${filters(ctx, result)}${oversightFilters(ctx,result.issues)}<section class="sd-panel sd-case-list">
       <div class="sd-case-heading"><h2 tabindex="-1" id="sd-issue-list">${kpis.find(([id]) => id === key)?.[1] || 'All issues'}</h2>
       ${key ? action('issue-filter', 'Show all', 'link', 'data-value=""') : ''}</div>
       <p>${records.length} ${records.length === 1 ? 'issue' : 'issues'}</p>
@@ -306,6 +336,11 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
 
   async function formAction(ctx, form) {
     const name = form.dataset.form;
+    if (name === 'issue-search') {
+      const values=new FormData(form);
+      ctx.issueSearch=Object.fromEntries(['query','municipality','owner_name','service'].map(k=>[k,String(values.get(k)||'').trim()]));
+      ctx.issueDue=null;listing(ctx);return;
+    }
     if (name === 'issue-contact-form') {
       const data = new FormData(form);
       const body = Object.fromEntries(contactFields.map(k => [k, String(data.get(k) || '')]));
@@ -362,7 +397,10 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
           await json(ctx, '/contact-directory/' + encodeURIComponent(c.id), 'PATCH', {version:c.version,status:c.status === 'pending' ? 'rejected' : 'inactive'});
           return contactsScreen(ctx);
         }
+        case 'issue-clear-search': ctx.issueSearch={};ctx.issueDue=null;ctx.issueFilter=null;return listing(ctx);
+        case 'issue-due': ctx.issueDue=value;ctx.issueFilter=null;return listing(ctx);
         case 'issue-filter':
+          ctx.issueDue=null;
           ctx.issueFilter = value || null;
           listing(ctx);
           return $('sd-issue-list')?.focus();

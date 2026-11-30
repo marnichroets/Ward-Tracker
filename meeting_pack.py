@@ -384,7 +384,7 @@ def _frame(w, pack: dict, n: int, title: str, subtitle: str = "") -> None:
     w.rect(MARGIN, 7.0, CONTENT_W, 0.01, LINE)
     w.text(MARGIN, 7.07, 9, 0.3,
            f"{pack['constituency']} · {pack['title']} · {pack['period']['short_label']}", 10, INK3)
-    w.text(SLIDE_W - MARGIN - 1.5, 7.07, 1.5, 0.3, f"{n} / {SLIDE_COUNT}", 10, INK3, align="right")
+    w.text(SLIDE_W - MARGIN - 1.5, 7.07, 1.5, 0.3, f"{n} / {SLIDE_COUNT + int('inventory' in pack)}", 10, INK3, align="right")
 
 
 def _legend(w, x, y, items, size=12) -> None:
@@ -691,10 +691,40 @@ def _slide_upcoming(w, p):
                f"and {len(camps) - UPCOMING_CAMPAIGNS} more in the Leadership Dashboard", 12, INK3)
 
 
+def _slide_inventory(w, p):
+    inv = p["inventory"]
+    _frame(w, p, 9, "Equipment and 2027 requirements",
+           "Current inventory snapshot - separate from the selected activity period")
+    metrics = [("Recorded equipment", inv["total"]), ("Damaged / unusable", inv["damaged"]),
+               ("Awaiting confirmation", inv["unconfirmed"]), ("2027 requests", inv["requests"])]
+    gap = .22
+    cw = (CONTENT_W - 3 * gap) / 4
+    for i, (name, value) in enumerate(metrics):
+        x = MARGIN + i * (cw + gap)
+        w.rect(x, TOP, cw, 1.05, PAPER, line=LINE)
+        w.text(x+.2, TOP+.10, cw-.4, .29, name, 13, INK3)
+        w.text(x+.2, TOP+.41, cw-.4, .48, str(value), 27, NAVY, bold=True)
+    w.text(MARGIN, TOP+1.25, CONTENT_W, .35, "Recorded equipment by category", 16, NAVY, bold=True)
+    rows = sorted(inv["categories"].items(), key=lambda row: (-row[1], row[0]))
+    if rows:
+        cut = (len(rows)+1)//2
+        for i, part in enumerate((rows[:cut], rows[cut:])):
+            if part:
+                tw = (CONTENT_W-.35)/2
+                w.table(MARGIN+i*(tw+.35), TOP+1.7, tw, [4,1], ["Equipment", "Qty"],
+                        [[name, str(value)] for name,value in part], size=13, row_h=.38)
+    else:
+        _empty(w, MARGIN, TOP+1.7, CONTENT_W, 1.2, "No equipment allocations have been recorded.")
+    w.text(MARGIN, 6.7, CONTENT_W, .23,
+           "Self-reported quantities; confirm outstanding holdings before ordering additional equipment.", 11, INK3)
+
+
 def _compose(w, pack: dict) -> None:
     for fn in (_slide_title, _slide_summary, _slide_trend, _slide_municipalities,
                _slide_participation, _slide_activity_overview, _slide_attention, _slide_upcoming):
         fn(w, pack)
+    if "inventory" in pack:
+        _slide_inventory(w, pack)
 
 
 # ---------------------------------------------------------------- writers

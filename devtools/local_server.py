@@ -84,7 +84,20 @@ def install_memory_store():
     install_eskom_escalations(main.roster_col.docs)
     install_operational_demo(main.roster_col.docs)
     install_inventory_demo(main.roster_col.docs)
+    install_contact_demo()
     return data
+
+
+def install_contact_demo():
+    from bson import ObjectId
+    now = service.iso(service.now_utc())
+    main.db["service_contact_directory"].docs.append({
+        "_id": ObjectId(), "authority": "Amathole District Municipality", "municipality": "",
+        "department": "Demo water services", "official": "Synthetic duty officer", "position": "Example work contact",
+        "phone": "", "whatsapp": "", "email": "water@example.invalid",
+        "instructions": "Demonstration only. This is not a real reporting address.",
+        "status": "approved", "version": 1, "created_at": now, "created_by": "Demo leadership",
+        "verified_at": now, "verification": "Synthetic fixture, not independently verified"})
 
 
 def install_inventory_demo(roster):
