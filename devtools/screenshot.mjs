@@ -63,12 +63,6 @@ const serviceHelpers = `
     button.click();
     await pause();
   };
-  const unlock = async (code) => {
-    const form = await waitFor(root + ' [data-form="login"]');
-    await pause();
-    form.elements.code.value = code;
-    form.requestSubmit();
-  };
   const expect = async (selector, fragment) => {
     const el = await waitFor(root + ' ' + selector);
     if (!el.textContent.toLowerCase().includes(fragment.toLowerCase())) throw new Error('Expected ' + fragment + ' but saw ' + el.textContent);
@@ -167,7 +161,6 @@ export const SCENARIOS = {
       await expect('.sd-message', 'message');
       if (document.querySelector(root + ' [data-form="issue-confirm"]')) throw new Error('Copy marked an issue reported');
       prepared.requestSubmit();
-      await unlock('local-councillor-service-demo');
       const external = await waitFor(root + ' [data-form="issue-confirm"]');
       await expect('.sd-badge', 'Not yet reported');
       set(external, 'reported', localDateTime(-1));

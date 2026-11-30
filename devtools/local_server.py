@@ -19,7 +19,6 @@ Isolation guarantees (each one independent of the others):
 Local sign-in PINs (synthetic environment only): coordinator 1111, leader 2222.
 """
 import os
-import hashlib
 import secrets
 import sys
 from datetime import timedelta
@@ -30,9 +29,6 @@ FRONTEND = ROOT / "frontend"
 HOST, PORT = "127.0.0.1", int(os.environ.get("WARD_TRACKER_LOCAL_PORT", "8765"))
 ORIGIN = f"http://{HOST}:{PORT}"
 ADMIN_PIN, LEADER_PIN = "1111", "2222"
-SERVICE_COUNCILLOR_CODE = "local-councillor-service-demo"
-SERVICE_LEADER_CODE = "local-kevin-service-demo"
-SERVICE_PROVISIONER_CODE = "local-provisioner-service-demo"
 
 # (1) Override — never setdefault — so a real MONGO_URI/PIN in the shell
 # environment can never be picked up by this process.
@@ -41,8 +37,6 @@ os.environ["DB_NAME"] = "ward_tracker_local_synthetic"
 os.environ["ADMIN_PIN"] = ADMIN_PIN
 os.environ["COORDINATOR_LEADER_PIN"] = LEADER_PIN
 os.environ["JWT_SECRET"] = secrets.token_hex(32)
-os.environ["SERVICE_DELIVERY_LEADER_CODE_SHA256"] = hashlib.sha256(SERVICE_LEADER_CODE.encode()).hexdigest()
-os.environ["SERVICE_DELIVERY_PROVISIONER_CODE_SHA256"] = hashlib.sha256(SERVICE_PROVISIONER_CODE.encode()).hexdigest()
 os.environ["FRONTEND_ORIGIN"] = ORIGIN
 for leaked in ("LEADER_PIN", "LEADER_PIN_HASH", "COORDINATOR_LEADER_PIN_HASH"):
     os.environ.pop(leaked, None)
@@ -90,10 +84,6 @@ def install_eskom_escalations(roster):
     from bson import ObjectId
 
     councillor = next(p for p in roster if p["name_slug"] == "ayanda-zondi")
-    main.db["service_councillor_credentials"].docs.append({
-        "_id": councillor["_id"], "version": "local-v1",
-        "digest": hashlib.sha256(SERVICE_COUNCILLOR_CODE.encode()).hexdigest(),
-    })
     now = service.now_utc()
     examples = [
         ("Hillview Extension", 1, "new"),

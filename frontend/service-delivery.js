@@ -77,22 +77,26 @@
       ctx.root.hidden = true;
       return openPin('leader');
     }
-    const id = `${ctx.root.id}-code`;
     const title = ctx.issuePane === 'inventory' ? 'Inventory' : ctx.issuePane === 'contacts' || ctx.issuePane === 'draft-contacts' ? 'Reporting contacts' : 'Service delivery';
-    draw(ctx, title, '',
-      `<form class="sd-panel sd-login" data-form="login"><h2>Enter your access code</h2>
-       <p>Use the private code issued by your coordinator.</p>
-       <div class="field"><label for="${id}">Service access code</label><input id="${id}" name="code" type="password"
-       required minlength="24" maxlength="128" autocomplete="off"></div><button class="btn primary">Sign in</button></form>`,
+    draw(ctx, title, '', '<p class="sd-loading">Connecting your councillor session…</p>',
       !ctx.issueDraft ? '' : action('draft-return', 'Return to draft', 'link'));
-    if (notice) notify(ctx, notice, true);
+    if (!personId) {
+      notify(ctx, 'Go back and select your councillor name first.', true);
+      return;
+    }
+    try {
+      await logIn(ctx);
+      if (notice) notify(ctx, notice, true);
+    } catch (err) {
+      notify(ctx, friendlyErrorMessage(err, 'Could not start your Service Delivery session. Try again.'), true);
+    }
   }
 
-  async function logIn(ctx, form) {
+  async function logIn(ctx) {
     if (ctx.leader) return;
     const {token} = await api(path + '/login', {
       method: 'POST',
-      body: JSON.stringify({code: form.elements.code.value, person_id: personId}),
+      body: JSON.stringify({person_id: personId}),
     });
     ctx.token = token;
     if (ctx.issuePane === 'draft-contacts') return issues.resumeDraftContacts(ctx);
@@ -269,7 +273,6 @@
   }
 
   async function submit(ctx, form) {
-    if (form.dataset.form === 'login') return logIn(ctx, form);
     if (form.dataset.form?.startsWith('inventory-')) return inventory.submit(ctx, form);
     if (form.dataset.form?.startsWith('issue-')) return issues.formAction(ctx, form);
     if (form.elements.status.value === 'resolved' && ctx.detail.status !== 'resolved' && !confirm('Confirm the fault has actually been fixed.')) return;
@@ -357,40 +360,4 @@
     }
   });
 
-  const dialog = document.createElement('dialog');
-  dialog.className = 'sd-panel sd-code-dialog';
-  dialog.setAttribute('aria-labelledby', 'sd-code-title');
-  document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.replaceChildren());
-  $('rosterList').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-sd-credential]');
-    if (!button) return;
-    dialog.innerHTML = `<form data-roster-id="${escape(button.dataset.sdCredential)}">
-      <h2 id="sd-code-title">Issue an Eskom escalation access code</h2>
-      <p>Issuing a new code ends this councillor’s existing escalation sessions and replaces the previous code.</p>
-      <div class="field"><label for="sd-provisioning-code">Provisioning access code</label>
-      <input id="sd-provisioning-code" name="code" type="password" required minlength="24" maxlength="128" autocomplete="off"></div>
-      <p role="status" aria-live="polite"></p><div class="sd-actions"><button class="btn primary">Issue code</button>
-      <button class="btn link" formmethod="dialog" formnovalidate>Cancel</button></div></form>`;
-    dialog.showModal();
-  });
-  dialog.addEventListener('submit', async (event) => {
-    const form = event.target;
-    if (!form.dataset.rosterId || event.submitter?.formMethod === 'dialog') return;
-    event.preventDefault();
-    const button = form.querySelector('button');
-    button.disabled = true;
-    try {
-      const {code} = await api(path + '/credentials/' + encodeURIComponent(form.dataset.rosterId), {
-        method: 'POST', headers: adminHeaders(), body: JSON.stringify({code: form.elements.code.value}),
-      });
-      if (!adminToken || !form.isConnected) return;
-      dialog.innerHTML = `<h2 id="sd-code-title">Councillor escalation access code</h2><p>Share this code privately. It is shown once.</p>
-        <div class="field"><input aria-label="Eskom escalation access code" readonly value="${escape(code)}"></div>
-        <form method="dialog"><button class="btn primary">Done</button></form>`;
-      dialog.querySelector('input').select();
-    } catch (err) {
-      form.querySelector('[role="status"]').textContent = friendlyErrorMessage(err, 'The escalation access code could not be issued.');
-    } finally { button.disabled = false; }
-  });
 })();

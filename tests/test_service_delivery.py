@@ -1,6 +1,5 @@
 
 """Eligibility, access, persistence and export tests for Eskom escalations."""
-import hashlib
 import io
 import json
 import os
@@ -28,8 +27,6 @@ from memory_db import MemoryDatabase, MemoryCollection
 
 BASE = "/api/service-delivery"
 NOW = datetime(2026, 11, 29, 9, tzinfo=timezone.utc)
-CODE = "leader-access-code-for-tests-only"
-PROVISIONER = "provisioner-access-code-for-tests-only"
 METER = "998877665544"
 REFERENCE = "PRIVATE-REF-205"
 PRIVATE = "Customer residence opposite synthetic clinic"
@@ -52,8 +49,6 @@ def app(monkeypatch):
         {"_id": ObjectId(), "name_slug": "one", "name": "Councillor One", "ward": "Ward 4"},
         {"_id": ObjectId(), "name_slug": "two", "name": "Councillor Two", "ward": "Ward 5"},
     ]
-    monkeypatch.setenv("SERVICE_DELIVERY_LEADER_CODE_SHA256", hashlib.sha256(CODE.encode()).hexdigest())
-    monkeypatch.setenv("SERVICE_DELIVERY_PROVISIONER_CODE_SHA256", hashlib.sha256(PROVISIONER.encode()).hexdigest())
     monkeypatch.setattr(main, "db", store)
     for attribute in ("entries_col", "campaigns_col", "people_col"):
         monkeypatch.setattr(main, attribute, MemoryCollection())
@@ -76,15 +71,8 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def issue(client, person):
-    response = client.post(BASE + f"/credentials/{person['_id']}",
-                           headers=bearer(main.make_admin_token()), json={"code": PROVISIONER})
-    assert response.status_code == 200, response.text
-    return response.json()["code"]
-
-
 def sign_in(client, person):
-    response = client.post(BASE + "/login", json={"person_id": person["name_slug"], "code": issue(client, person)})
+    response = client.post(BASE + "/login", json={"person_id": person["name_slug"]})
     assert response.status_code == 200, response.text
     return bearer(response.json()["token"])
 
@@ -147,14 +135,14 @@ def test_register_keeps_old_general_cases_out_and_preserves_them(app):
     assert store["service_cases"].docs == [old]
 
 
-def test_private_access_rotation_and_retry(app):
+def test_passwordless_roster_access_is_owner_scoped_and_kevin_keeps_his_pin_session(app):
     client, people, _ = app
     person = people[0]
     legacy_leader = bearer(main.make_leader_token())
     legacy_admin = bearer(main.make_admin_token())
-    credentials = BASE + f"/credentials/{person['_id']}"
-    assert client.post(credentials, headers=legacy_admin, json={"code": CODE}).status_code == 403
-    assert client.post(credentials, json={"code": PROVISIONER}).status_code == 401
+    assert client.post(BASE + f"/credentials/{person['_id']}", headers=legacy_admin, json={"code": "unused"}).status_code == 404
+    assert client.post(BASE + "/leader/login", headers=legacy_leader, json={"code": "unused"}).status_code == 404
+    assert client.post(BASE + "/login", json={"person_id": "one", "code": "not-accepted"}).status_code == 422
     one, two, lead = sign_in(client, person), sign_in(client, people[1]), leader(client)
     assert submit(client, lead).status_code == 403
     assert submit(client, {}).status_code == 401
@@ -176,12 +164,9 @@ def test_private_access_rotation_and_retry(app):
     listing = client.get(BASE + "/escalations", headers=lead)
     assert all(value not in listing.text for value in (METER, REFERENCE, PRIVATE))
     assert listing.json()["summary"] == {"total": 1, "new": 1, "actioned": 0, "outstanding": 1, "resolved": 0}
-    issue(client, person)
-    assert client.get(url, headers=one).status_code == 401
-    rotated = sign_in(client, person)
-    assert client.get(url, headers=rotated).status_code == 200
     client.patch(f"/api/admin/roster/{person['_id']}/active", json={"active": False}, headers=legacy_admin)
-    assert client.get(url, headers=rotated).status_code == 401
+    assert client.get(url, headers=one).status_code == 401
+    assert client.post(BASE + "/login", json={"person_id": "one"}).status_code == 401
 
 
 def test_kevin_status_updates_and_register_counts(app):
