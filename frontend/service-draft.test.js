@@ -33,3 +33,13 @@ for(const [issue,expected] of [
 ]){const markup=routing({},issue);for(const value of expected)assert.ok(markup.includes(value),value);assert.ok(!markup.includes('Use your constituency'));assert.ok(!markup.includes('tel:'));assert.ok(!markup.includes('undefined'));if(issue.supply!=='eskom')assert.ok(!markup.includes('href='));}
 assert.equal(model({service:'water',supply:'reticulation',municipality:'Raymond Mhlaba'},{...fields,supply:'reticulation',authority:'Raymond Mhlaba Local Municipality'}).authority,'Raymond Mhlaba Local Municipality');
 console.log('Kevin-approved guidance, supplier selection, and exclusive WhatsApp channel passed');
+
+const rendered=[];
+const ui=window.createServiceIssues({escape:v=>String(v??'').replaceAll('<','&lt;'),action:(name,label)=>`<button data-action="${name}">${label}</button>`,draw:(ctx,title,subtitle,html)=>rendered.push({title,html})});
+for(const [draft,showsCopy] of [
+ [{service:'water',supply:'unknown',authority:'',municipality:'Raymond Mhlaba',area:'Village',description:'No water'},false],
+ [{service:'water',supply:'bulk',authority:'Amathole District Municipality',municipality:'Raymond Mhlaba',area:'Village',description:'No water'},true],
+ [{service:'water',supply:'reticulation',authority:'',municipality:'Raymond Mhlaba',area:'Village',description:'Burst pipe'},false],
+ [{service:'water',supply:'reticulation',authority:'Raymond Mhlaba Local Municipality',municipality:'Raymond Mhlaba',area:'Village',description:'Burst pipe'},true]
+]){ui.draftForm({issueDraft:draft});const html=rendered.at(-1).html;assert.equal(html.includes('data-action="issue-copy-draft"'),showsCopy);assert.ok(!html.includes('Copy message for authority'));if(showsCopy){assert.ok(html.includes('Copy report text'));assert.ok(html.includes('Paste it into your own message'));assert.ok(html.includes('app does not send it'));}else assert.ok(html.includes('Choose the correct supply and responsible authority'));}
+console.log('Copy-report action is explained and only appears after supplier/authority selection');

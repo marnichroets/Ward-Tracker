@@ -147,7 +147,8 @@ function reviewContact(ctx, row) {
       <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area || '')}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description || '')}</textarea></div>
-      <div class="sd-actions sd-report-actions">${action('issue-copy-draft', 'Copy message for authority')}<button class="btn primary">Continue to log report</button></div>
+      <div class="sd-actions sd-report-actions">${d.supply !== 'unknown' && d.authority ? action('issue-copy-draft', 'Copy report text') : ''}<button class="btn primary">Continue to log report</button></div>
+      <p class="sd-safety-note">${d.supply !== 'unknown' && d.authority ? 'Copy report text prepares a message with the location and fault details. Paste it into your own message to the responsible office; the app does not send it.' : 'Choose the correct supply and responsible authority to prepare a message. You can still save the fault details as a draft.'}</p>
       <p class="sd-safety-note">Saving these details does not contact the authority. You can save a draft and finish it later.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
