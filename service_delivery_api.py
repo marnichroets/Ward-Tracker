@@ -1,9 +1,5 @@
 
 """Authenticated access to the Eskom escalation register."""
-import hashlib
-import hmac
-import os
-import secrets
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
@@ -22,7 +18,6 @@ from service_issues_api import register_issue_routes, sync_resolved_escalation
 import service_issues as si
 from inventory import router_for as inventory_router
 
-Code = Annotated[str, StringConstraints(min_length=24, max_length=128)]
 LIST_FIELDS = ("area", "ward", "municipality", "status", "created_at", "owner_name")
 DETAIL_FIELDS = (*LIST_FIELDS, "reported_at", "eligible_at", "reference", "meter", "description",
                  "updated_at", "updated_by", "version", "actioned_at", "resolved_at", "issue_id")
@@ -46,12 +41,8 @@ class PrivateRoute(APIRoute):
         return route
 
 
-class Provision(BaseModel):
+class Login(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    code: Code
-
-
-class Login(Provision):
     person_id: Annotated[str, StringConstraints(min_length=1, max_length=160)]
 
 
@@ -59,10 +50,6 @@ class Create(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
     escalation: sd.EscalationInput
-
-
-def digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def not_found():
@@ -79,48 +66,32 @@ def serialize(doc, fields):
     return {"id": str(doc["_id"]), **{key: doc.get(key) for key in fields}}
 
 
-def router_for(*, database, roster, require_admin, require_leader, decode, issue, prepare_image, calendar_events):
-    async def require_enabled():
-        if not sd.enabled():
-            raise HTTPException(503, "Eskom escalation access has not been configured.")
-
-    router = APIRouter(prefix="/api/service-delivery", route_class=PrivateRoute,
-                       dependencies=[Depends(require_enabled)])
+def router_for(*, database, roster, require_admin, decode, issue, prepare_image, calendar_events):
+    router = APIRouter(prefix="/api/service-delivery", route_class=PrivateRoute)
 
     def escalations():
         return database()[sd.COLLECTION]
 
-    def credentials():
-        return database()["service_councillor_credentials"]
-
     def token(role, **claims):
-        return issue(role, exp=sd.now_utc() + timedelta(hours=8), scope="eskom_escalations", **claims)
+        return issue(role, exp=sd.now_utc() + timedelta(hours=8), scope="service_delivery", **claims)
 
     async def access(authorization: str | None = Header(None)):
-        claims = decode(authorization, "Sign in to access Eskom escalations.")
-        # The ordinary leadership token is already authenticated and role-scoped.
-        # Never accept an admin token or an arbitrary councillor token as leadership.
+        claims = decode(authorization, "Sign in to access Service Delivery.")
+        # Kevin uses the same protected leadership session as the main dashboard.
         if claims.get("role") == "coordinator_leader" and not claims.get("scope"):
             return {"leader": True, "name": "Kevin"}
-        if claims.get("scope") != "eskom_escalations":
-            raise HTTPException(401, "Sign in to access Eskom escalations.")
-        role = claims.get("role")
-        if role == "service_leader":
-            configured = sd.leader_code_hash()
-            if configured and hmac.compare_digest(claims.get("credential_version", ""), digest(configured)):
-                return {"leader": True, "name": "Kevin"}
-        if role == "service_councillor" and ObjectId.is_valid(claims.get("sub", "")):
+        if claims.get("scope") != "service_delivery":
+            raise HTTPException(401, "Sign in to access Service Delivery.")
+        if claims.get("role") == "service_councillor" and ObjectId.is_valid(claims.get("sub", "")):
             owner = ObjectId(claims["sub"])
             person = await roster().find_one({"_id": owner})
-            credential = await credentials().find_one({"_id": owner})
-            if (person and person.get("active") is not False and credential
-                    and hmac.compare_digest(claims.get("credential_version", ""), credential["version"])):
+            if person and person.get("active") is not False:
                 return {
                     "leader": False, "name": person["name"], "owner_id": owner, "slug": person["name_slug"],
                     "municipality": person.get("municipality") or municipality_from_text(person.get("ward")),
                     "ward": safe_normalize_actual_ward_value(person.get("actual_ward") or person.get("ward")),
                 }
-        raise HTTPException(401, "Your Eskom escalation session has ended. Sign in again.")
+        raise HTTPException(401, "Your Service Delivery session has ended. Select your name again.")
 
     async def inventory_access(authorization: str | None = Header(None)):
         claims = decode(authorization, "Sign in to access inventory.")
@@ -140,37 +111,15 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
             raise not_found()
         return doc
 
-    @router.post("/credentials/{roster_id}")
-    async def issue_code(roster_id: str, body: Provision, _: bool = Depends(require_admin)):
-        expected = os.environ.get("SERVICE_DELIVERY_PROVISIONER_CODE_SHA256", "").strip().lower()
-        if not hmac.compare_digest(expected, digest(body.code)):
-            raise HTTPException(403, "The provisioning code is incorrect or provisioning has not been configured.")
-        owner = object_id(roster_id)
-        person = await roster().find_one({"_id": owner})
-        if not person or person.get("active") is False:
-            raise HTTPException(404, "Active roster member not found.")
-        code = secrets.token_urlsafe(24)
-        await credentials().update_one(
-            {"_id": owner}, {"$set": {"digest": digest(code), "version": secrets.token_hex(16)}}, upsert=True,
-        )
-        return {"code": code}
-
     @router.post("/login")
     async def councillor_login(body: Login):
+        # This deliberately follows the app roster-name selection model. It
+        # scopes reports to the selected roster identity, but does not verify
+        # that the person holding the device is that councillor.
         person = await roster().find_one({"name_slug": body.person_id})
-        credential = (await credentials().find_one({"_id": person["_id"]})
-                      if person and person.get("active") is not False else None)
-        if not credential or not hmac.compare_digest(credential["digest"], digest(body.code)):
-            raise HTTPException(401, "The access code or roster selection is incorrect.")
-        return {"token": token("service_councillor", sub=str(person["_id"]),
-                               credential_version=credential["version"]), "name": person["name"]}
-
-    @router.post("/leader/login")
-    async def leader_login(body: Provision, _: bool = Depends(require_leader)):
-        expected = sd.leader_code_hash()
-        if not hmac.compare_digest(expected, digest(body.code)):
-            raise HTTPException(401, "The leadership access code is incorrect.")
-        return {"token": token("service_leader", credential_version=digest(expected)), "name": "Kevin"}
+        if not person or person.get("active") is False:
+            raise HTTPException(401, "Select an active councillor from the roster.")
+        return {"token": token("service_councillor", sub=str(person["_id"])), "name": person["name"]}
 
     async def linked_issue(doc):
         issue_id = doc.get("issue_id")

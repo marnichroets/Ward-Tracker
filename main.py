@@ -197,11 +197,6 @@ async def ensure_indexes():
     await campaigns_col.create_index([("start_date", 1), ("end_date", 1)])
     await campaigns_col.create_index([("submission_status", 1), ("campaign_manager_capture_status", 1)])
     await campaigns_col.create_index("official_review_required")
-    if service_delivery.enabled():
-        await db[service_delivery.COLLECTION].create_index([("owner_id", 1), ("created_at", -1)])
-        await db[service_delivery.COLLECTION].create_index("created_at")
-        await db[service_issues.COLLECTION].create_index([("owner_id", 1), ("created_at", -1)])
-        await db[service_issues.COLLECTION].create_index("reported_at")
 
 
 # ---------- Helpers ----------
@@ -1187,7 +1182,7 @@ async def require_admin_or_leader(authorization: Optional[str] = Header(None)):
 
 app.include_router(service_delivery_router(
     database=lambda: db, roster=lambda: roster_col, require_admin=require_admin,
-    require_leader=require_leader, decode=decode_bearer_token, issue=make_role_token,
+    decode=decode_bearer_token, issue=make_role_token,
     prepare_image=prepare_evidence_image, calendar_events=lambda start, end: operational_calendar_data(start, end),
 ))
 

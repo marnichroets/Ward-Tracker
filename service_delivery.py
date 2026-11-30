@@ -1,7 +1,5 @@
 
 """Eligibility and aggregate reporting for the Eskom escalation register."""
-import os
-import re
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Literal
@@ -37,12 +35,10 @@ class StatusInput(BaseModel):
     version: Annotated[int, Field(strict=True, ge=1)]
 
 
-def leader_code_hash() -> str:
-    return os.environ.get("SERVICE_DELIVERY_LEADER_CODE_SHA256", "").strip().lower()
-
-
 def enabled() -> bool:
-    return bool(re.fullmatch(r"[0-9a-f]{64}", leader_code_hash()))
+    # Service Delivery follows the roster-name selection model. Leadership
+    # actions are separately protected by the existing Constituency Leader PIN.
+    return True
 
 
 def now_utc():
