@@ -950,6 +950,18 @@
     .reportsection{break-inside:avoid;}
     .candidate-card,.outstanding-row{break-inside:avoid;}
   }
+/* Compact constituency dashboard coverage and chart spacing. */
+.ward-compact-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ward-compact-group{min-width:0;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.ward-compact-group>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 13px;min-height:44px;cursor:pointer;list-style:none;background:#f7f9fc;font-size:13px}
+.ward-compact-group>summary::-webkit-details-marker{display:none}
+.ward-compact-group>summary>span:not(.ward-arrow){color:var(--ink-3);font-size:12px;margin-left:auto}
+.ward-arrow{font-size:18px;line-height:1;color:var(--blue)}.ward-compact-group[open] .ward-arrow{transform:rotate(180deg)}
+.ward-compact-row{display:grid;grid-template-columns:65px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);min-height:44px}
+.ward-person-names{display:grid;gap:2px;min-width:0}.ward-person-link,.ward-number-link{font:inherit;text-align:left;border:0;background:transparent;color:var(--blue);padding:5px 0;cursor:pointer;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.ward-person-link:hover,.ward-number-link:hover{text-decoration:underline}.ward-person-unlinked{font-size:12px;color:var(--ink-3)}.ward-count{font-size:13px;font-weight:700;white-space:nowrap}.ward-count small{font-weight:500;color:var(--ink-3);font-size:11px}
+#leaderWardCoverageSection .dash-cardsub{margin-bottom:9px}#leaderDashboardView .dash-cardsub{line-height:1.4}#leaderTrendWeeksSection .trend-type-choice{margin-bottom:7px}
+@media(max-width:900px){.ward-compact-groups{grid-template-columns:1fr}}@media(max-width:520px){.ward-compact-row{grid-template-columns:58px minmax(0,1fr) auto;gap:5px}.ward-compact-row .statuspill{grid-column:2}.ward-count small{display:none}.ward-compact-group>summary{padding:9px 10px}.ward-person-link{min-height:35px}}
 </style>
 </head>
 <body>
@@ -974,7 +986,7 @@
       <div class="rolegrid" aria-label="Choose access type">
         <button type="button" class="rolebtn selected" data-role="candidate">Councillors</button>
         <button type="button" class="rolebtn" data-role="coordinator">Coordinator</button>
-        <button type="button" class="rolebtn" data-role="leader">Coordinator Leader</button>
+        <button type="button" class="rolebtn" data-role="leader">Constituency Leader</button>
       </div>
       <div class="field">
         <label for="whoName">Your name</label>
@@ -1577,10 +1589,10 @@
           <img src="da-logo.png" alt="Democratic Alliance logo">
           <div>
             <div class="dash-brand-title">Ntsikana Constituency</div>
-            <div class="dash-brand-sub">Ward Tracker &middot; Leadership</div>
+            <div class="dash-brand-sub">Ward Tracker &middot; Constituency Leader</div>
           </div>
         </div>
-        <nav class="leader-nav" aria-label="Leadership sections">
+        <nav class="leader-nav" aria-label="Constituency Leader sections">
           <button type="button" data-leader-jump="leaderDashboardView" aria-current="page">Overview</button>
           <button type="button" data-leader-jump="leaderCampaignSection">Campaigns</button>
           <button type="button" id="leaderNavService">Service Delivery</button>
@@ -1596,7 +1608,7 @@
     <div class="dash-inner">
       <div class="leader-topbar">
         <div class="leader-title">
-          <div class="eyebrow">Coordinator Leader</div>
+          <div class="eyebrow">Constituency Leader</div>
           <h1>Constituency overview</h1>
           <p id="leaderPeriodLabel">Current week</p>
         </div>
@@ -1693,7 +1705,7 @@
         </section>
         <section class="dash-card" id="leaderWardCoverageSection" aria-labelledby="leaderWardCoverageTitle">
           <div class="leader-sectionhead"><h2 id="leaderWardCoverageTitle">Ward coverage</h2><span id="leaderWardCoverageLabel"></span></div>
-          <p class="dash-cardsub">Activities recorded in each ward for the selected period, in ward order. Each activity counts once, against the ward it was logged for. Select a ward to see its activities.</p>
+          <p class="dash-cardsub">Expand a municipality, then select a councillor to open their reporting dashboard.</p>
           <div id="leaderWardCoverage"></div>
         </section>
 
@@ -2433,7 +2445,7 @@ const DAY_LABELS = WeekDates.DAY_LABELS;
 function openPin(mode){
   pinMode = mode === 'leader' ? 'leader' : 'admin';
   $('pinEyebrow').textContent = pinMode === 'leader' ? 'Coordinator Leader access' : 'Coordinator access';
-  $('pinTitle').textContent = pinMode === 'leader' ? 'Leadership PIN' : 'Enter PIN';
+  $('pinTitle').textContent = pinMode === 'leader' ? 'Constituency Leader PIN' : 'Enter PIN';
   $('pinStatus').className = 'status';
   $('pinStatus').textContent = '';
   $('pinInput').value = '';
@@ -3859,7 +3871,7 @@ function dailyActivitiesMarkup(days, width){
     };
   });
   return `<div class="trend-subtitle">All activities logged per day.${hasPlanned ? ' Lighter columns are already planned for later this week.' : ''} Select a day to see its activities.</div>
-    ${vizColumnsSvg({columns, width: width || 640, height: 230, labelAll: true, minLabelGap: 38, ariaLabel: 'Daily activities'})}`;
+    ${vizColumnsSvg({columns, width: width || 640, height: 180, labelAll: true, minLabelGap: 38, ariaLabel: 'Daily activities'})}`;
 }
 function renderLeaderTrend(data){
   const change = (data.comparison || {}).activities || {};
@@ -4156,7 +4168,7 @@ function weeklyCategoryChartData(weeks, selectedType){
 }
 function trendLineSvg(weeks, categories, rows, width){
   const colors = ['#2568AE','#D39333','#168B78','#8B64B5','#CA5A64','#71839B'];
-  const w = Math.max(360, width || 650), h = 255, left=37, right=10, top=19, bottom=37;
+  const w = Math.max(360, width || 650), h = 196, left=37, right=10, top=19, bottom=37;
   const plotW=w-left-right, plotH=h-top-bottom;
   const maxVal = Math.max(1,...rows.flat());
   const stepValue = Math.max(1, Math.ceil(maxVal/4));
@@ -4207,39 +4219,32 @@ function renderLeaderTrendWeeks(data){
 }
 function renderWardCoverage(data){
   const rows = data.ward_performance || [];
-  const max = Math.max(1, ...rows.map(r=>r.activities || 0));
   const groups = [];
+  const candidates = (data.filter_options || {}).candidates || [];
   rows.forEach(r=>{
     const name = r.municipality || 'Municipality not recorded';
-    let g = groups.find(x=>x.name === name);
-    if(!g){ g = {name, rows: []}; groups.push(g); }
-    g.rows.push(r);
+    let group = groups.find(x=>x.name===name);
+    if(!group){group={name,rows:[]};groups.push(group);}
+    group.rows.push(r);
   });
-  const active = rows.filter(r=>r.activities > 0).length;
-  $('leaderWardCoverageLabel').textContent = `${active} of ${rows.length} wards active`;
-  if(!rows.length){
-    $('leaderWardCoverage').innerHTML = '<div class="leader-empty">No wards in this selection.</div>';
-    return;
-  }
-  const statusText = (s)=> s === 'Needs Attention' ? 'Needs attention' : s === 'No Activity' ? 'No activity' : s;
-  $('leaderWardCoverage').innerHTML = `<div class="ward-columns">${groups.map(g=>{
-    const groupActive = g.rows.filter(r=>r.activities > 0).length;
-    const attention = g.rows.filter(r=>r.status === 'Needs Attention').length;
-    return `
-    <details class="ward-group" data-group-key="ward:${escapeHtml(g.name)}" ${leaderGroupOpen('ward:' + g.name) ? 'open' : ''}>
-      <summary><span class="ward-group-name">${escapeHtml(g.name)}</span>
-        <span class="ward-group-meta">${groupActive} of ${g.rows.length} active${attention ? ` · <b>${attention} need${attention === 1 ? 's' : ''} attention</b>` : ''}</span></summary>
-      <div class="hbars">${g.rows.map(r=>hbarHtml({
-        label: r.ward, value: r.activities || 0, max, rowClass: 'ward-row',
-        inlineMeta: r.candidate || 'No councillor assigned',
-        pillHtml: `<span class="statuspill ${wardStatusPillClass(r.status)}">${escapeHtml(statusText(r.status))}</span>`,
-        tip: `${r.ward} · ${g.name}\n${plural(r.activities || 0, 'activity', 'activities')}\n${r.canvassing || 0} canvassing · last activity ${r.last_activity_label || 'none'}\n${r.status_reason || ''}`,
-        attrs: {'data-drill-kind': 'ward', 'data-drill-value': r.ward_key, 'data-drill-label': `${r.ward}, ${g.name}`},
-      })).join('')}</div>
+  $('leaderWardCoverageLabel').textContent = `${rows.filter(r=>r.activities>0).length} of ${rows.length} wards reporting`;
+  const names = r => (r.candidate || '').split(', ').filter(Boolean);
+  const personButtons = r => names(r).map(name=>{
+    const matched = candidates.filter(c=>c.label.trim().toLowerCase()===name.trim().toLowerCase());
+    return matched.length===1 ? `<button type="button" class="ward-person-link" data-person-profile="${escapeHtml(matched[0].value)}" data-profile-name="${escapeHtml(name)}">${escapeHtml(councillorDisplayName(name))} <span aria-hidden="true">›</span></button>` : `<span class="ward-person-unlinked">${escapeHtml(councillorDisplayName(name))}</span>`;
+  }).join('') || '<span class="ward-person-unlinked">No councillor assigned</span>';
+  $('leaderWardCoverage').innerHTML = groups.length ? `<div class="ward-compact-groups">${groups.map(g=>{
+    const active=g.rows.filter(r=>r.activities>0).length;
+    return `<details class="ward-compact-group" data-group-key="ward:${escapeHtml(g.name)}" ${leaderGroupOpen('ward:'+g.name)?'open':''}>
+      <summary><strong>${escapeHtml(g.name)}</strong><span>${active}/${g.rows.length} reporting</span><span class="ward-arrow" aria-hidden="true">⌄</span></summary>
+      <div class="ward-compact-list">${g.rows.map(r=>`<div class="ward-compact-row">
+        <button type="button" class="ward-number-link" data-drill-kind="ward" data-drill-value="${escapeHtml(r.ward_key)}" data-drill-label="${escapeHtml(r.ward+', '+g.name)}">${escapeHtml(r.ward)}</button>
+        <div class="ward-person-names">${personButtons(r)}</div>
+        <span class="ward-count">${r.activities || 0} <small>activities</small></span>
+        <span class="statuspill ${r.activities>0?'active':'none'}" title="${escapeHtml(r.status_reason || '')}">${r.activities>0?'Reporting':'No activity'}</span>
+      </div>`).join('')}</div>
     </details>`;
-  }).join('')}</div>` +
-    vizTable('leaderWardTable', ['Municipality', 'Ward', 'Councillor', 'Activities', 'Canvassing', 'Status', 'Last activity'],
-      rows.map(r=>[r.municipality || '', r.ward, r.candidate || '—', r.activities || 0, r.canvassing || 0, r.status, r.last_activity_label || '—']));
+  }).join('')}</div>` : '<div class="leader-empty">No wards in this selection.</div>';
 }
 function renderLeaderMunicipalities(data){
   const rows = data.municipality_summary || [];
@@ -4299,7 +4304,7 @@ function vizIsNarrow(){
 // them on wide screens and closes them on phones.
 const leaderOpenGroups = new Map();
 function leaderGroupOpen(key){
-  return leaderOpenGroups.has(key) ? leaderOpenGroups.get(key) : !vizIsNarrow();
+  return leaderOpenGroups.has(key) ? leaderOpenGroups.get(key) : !key.startsWith('ward:') && !vizIsNarrow();
 }
 function renderLeaderParticipation(data){
   const part = (data.kpis || {}).candidate_participation || {};
@@ -4316,7 +4321,7 @@ function renderLeaderParticipation(data){
   $('leaderParticipation').innerHTML =
     meterHtml(`${escapeHtml(part.submitted || 0)}<small style="font-size:15px;color:var(--ink-3)"> of ${escapeHtml(part.expected || 0)}</small>`,
       `${pct}% of roster councillors logged an activity`, pct) +
-    (weeks.length ? vizColumnsSvg({columns, width: vizContainerWidth('leaderParticipation'), height: vizIsNarrow() ? 130 : 150, refValue: expected,
+    (weeks.length ? vizColumnsSvg({columns, width: vizContainerWidth('leaderParticipation'), height: vizIsNarrow() ? 108 : 120, refValue: expected,
       refLabel: `Roster: ${expected}`, ariaLabel: 'Councillors reporting per week'}) : '') +
     `<details class="people-details" data-group-key="people:reporting" ${leaderGroupOpen('people:reporting') ? 'open' : ''}>
        <summary class="people-head">Reporting · ${logged.length} <span class="people-hint">names and activity counts</span></summary>
@@ -4517,6 +4522,9 @@ function renderLeaderPlanner(data){
 function renderLeadership(data){
   leaderData = data;
   leaderDrill = null;
+  const selectedPerson = ((data.filter_options || {}).candidates || []).find(c=>c.value===leaderState.personId);
+  const heading = document.querySelector('.leader-title h1');
+  if(heading) heading.textContent = selectedPerson ? councillorDisplayName(selectedPerson.label)+' · Reporting' : 'Constituency overview';
   $('leaderPeriodLabel').textContent = data.period ? `${data.period.label}${data.period_in_progress ? ' · in progress' : ''}` : '';
   populateLeaderFilters(data);
   $('leaderClearFilters').hidden = !(leaderState.ward || leaderState.personId || leaderState.municipality);
@@ -5210,7 +5218,24 @@ $('screenLeadership').addEventListener('click', async (e)=>{
     await loadLeadership();
     return;
   }
+  const personProfile = e.target.closest('[data-person-profile]');
+  if(personProfile){
+    leaderState.personId = personProfile.dataset.personProfile;
+    leaderState.ward = '';
+    leaderState.municipality = '';
+    await loadLeadership();
+    window.scrollTo({top:0,behavior:'smooth'});
+    return;
+  }
   const drill = e.target.closest('[data-drill-kind]');
+  if(drill && drill.dataset.drillKind==='candidate'){
+    leaderState.personId = drill.dataset.drillValue;
+    leaderState.ward = '';
+    leaderState.municipality = '';
+    await loadLeadership();
+    window.scrollTo({top:0,behavior:'smooth'});
+    return;
+  }
   if(drill){
     hideVizTooltip();
     setLeaderDrill({kind: drill.dataset.drillKind, value: drill.dataset.drillValue, label: drill.dataset.drillLabel || drill.dataset.drillValue}, true);

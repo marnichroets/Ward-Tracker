@@ -7,7 +7,7 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
     const {holders,summary,categories}=ctx.inventory;
     if(ctx.leader || ctx.coordinator){
       draw(ctx,'Constituency inventory',ctx.coordinator?'Record equipment centrally.':'Read-only equipment register.',
-      `<section class="sd-panel"><h2>Equipment available</h2><p>${summary.total} items · ${summary.damaged} damaged or unusable · ${summary.unconfirmed} awaiting confirmation</p><ul>${Object.entries(summary.categories).map(([k,v])=>`<li>${escape(k)} · ${v}</li>`).join('')}</ul></section>
+      `<section class="sd-panel"><h2>Equipment recorded</h2><p>${summary.total} items · ${summary.damaged} damaged or unusable · ${summary.unconfirmed} awaiting confirmation</p><ul>${Object.entries(summary.categories).map(([k,v])=>`<li>${escape(k)} · ${v}</li>`).join('')}</ul></section>
       <section class="sd-panel"><h2>Equipment holders</h2>${holders.map(h=>`<details><summary>${escape(h.name)} · ${h.confirmed_at?'Confirmed':'Unconfirmed'}</summary>
       <ul>${h.items.map(i=>`<li>${i.quantity} ${escape(i.category)} · ${escape(i.condition)} ${escape(i.description)}</li>`).join('')}</ul>
       ${h.request_2027?`<p>2027 request · ${escape(h.request_2027)}</p>`:''}${ctx.coordinator?action('inventory-edit','Edit equipment','outline',`data-value="${escape(h.id)}"`):''}</details>`).join('')}</section>
@@ -15,7 +15,7 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
       <label>From<select name="source"><option value="">New allocation</option>${holders.map(h=>`<option value="${escape(h.id)}">${escape(h.name)}</option>`).join('')}</select></label>
       <label>To<select required name="destination"><option value="">Choose holder</option>${holders.map(h=>`<option value="${escape(h.id)}">${escape(h.name)}</option>`).join('')}</select></label>
       <label>Equipment<select name="category">${opts(categories)}</select></label><label>Quantity<input name="quantity" type="number" min="1" max="10000" required></label>
-      <details><summary>Equipment details</summary>${details({condition:'usable'})}</details><button class="btn primary">Save allocation or transfer</button></form>
+      <details><summary>Equipment details</summary>${details({condition:'unverified'})}</details><button class="btn primary">Save allocation or transfer</button></form>
       <form data-form="inventory-holder"><label>Former councillor or staff holder<input name="name" required maxlength="120"></label><button class="btn outline">Add holder</button></form></section>`:''}`,
       action('inventory-export','Download Excel')+action('inventory-pdf','Download PDF'));
       return;
@@ -29,12 +29,12 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
     draw(ctx,'Edit equipment',escape(holder.name),
       `<section class="sd-panel"><form data-form="inventory-save" data-holder="${escape(id)}">${categories.map(category=>{
         const matches=holder.items.filter(i=>i.category===category);
-        return (matches.length?matches:[{category,quantity:0,condition:'usable'}]).map(i=>`<fieldset class="inventory-row" data-category="${escape(category)}"><legend>${escape(category)}</legend><div class="sd-actions">${action('inventory-minus','−','outline',`aria-label="Decrease ${escape(category)}"`)}<input name="quantity" type="number" min="0" max="10000" value="${i.quantity}" aria-label="${escape(category)} quantity">${action('inventory-plus','+','outline',`aria-label="Increase ${escape(category)}"`)}</div><details><summary>Equipment details</summary>${details(i)}</details></fieldset>`).join('');
+        return (matches.length?matches:[{category,quantity:0,condition:'unverified'}]).map(i=>`<fieldset class="inventory-row" data-category="${escape(category)}"><legend>${escape(category)}</legend><div class="sd-actions">${action('inventory-minus','−','outline',`aria-label="Decrease ${escape(category)}"`)}<input name="quantity" type="number" min="0" max="10000" value="${i.quantity}" aria-label="${escape(category)} quantity">${action('inventory-plus','+','outline',`aria-label="Increase ${escape(category)}"`)}</div><details><summary>Equipment details</summary>${details(i)}</details></fieldset>`).join('');
       }).join('')}<label>Additional equipment requested for 2027<textarea name="request" maxlength="500">${escape(holder.request_2027)}</textarea></label><button class="btn primary">Save inventory</button></form>
       <details><summary>Confirmation history</summary><ul>${holder.history.slice().reverse().map(h=>`<li>${escape(stamp(h.at))} · ${escape(h.action)}</li>`).join('')}</ul></details></section>`,action('inventory','Back to register','link'));
   }
   function details(i){
-    return `<label>Condition<select name="condition">${opts(['usable','damaged','unusable'],i.condition)}</select></label>${['description','branding','accessories'].map(k=>`<label>${k}<input type="text" name="${k}" maxlength="${k==='branding'?80:160}" value="${escape(i[k] || '')}"></label>`).join('')}`;
+    return `<label>Condition<select name="condition">${opts(['unverified','usable','damaged','unusable'],i.condition)}</select></label>${['description','branding','accessories'].map(k=>`<label>${k}<input type="text" name="${k}" maxlength="${k==='branding'?80:160}" value="${escape(i[k] || '')}"></label>`).join('')}`;
   }
   function item(scope,category){
     const read=k=>scope.querySelector(`[name="${k}"]`).value;
