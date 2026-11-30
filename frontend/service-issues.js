@@ -3,8 +3,14 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   const prefix = '/issues';
   const fixed = {bulk: 'Amathole District Municipality', reticulation: 'Amathole District Municipality', eskom: 'Eskom'};
   const supplies = {
-    water: {unknown: 'Not sure yet', bulk: 'Bulk water', reticulation: 'Local pipes / reticulation'},
-    electricity: {unknown: 'Not sure yet', municipal: 'Municipal electricity', eskom: 'Eskom'},
+    water: {reticulation: 'Water outage, leak or burst pipe', bulk: 'Bulk water supply problem', unknown: 'Not sure yet'},
+    electricity: {unknown: 'Not sure — help me identify the supplier', municipal: 'Municipal electricity', eskom: 'Eskom electricity'},
+  };
+  const publicOffices = {
+    'Eskom': {label:'Eskom Contact Centre',telephone:'+27860037566',whatsapp:'+27860037566',url:'https://www.eskom.co.za/distribution/alfred-chat-bot/'},
+    'Amathole District Municipality': {label:'Switchboard — ask for Water Services',telephone:'+27437014000',url:'https://www.gov.za/about-government/contact-directory/ec-municipalities/amathole-district-municipality'},
+    'Amahlathi Local Municipality': {label:'Engineering office — ask for Electricity',telephone:'+27436835063',backup_telephone:'+27436835000',url:'https://amahlathi.gov.za/ova_sev/engineering/'},
+    'Raymond Mhlaba Local Municipality': {label:'Electricity department',telephone:'+27466457426',backup_telephone:'+27466457477',emergency_telephone:'+27466457427',url:'https://www.raymondmhlaba.gov.za/home/contact_us'}
   };
   const channels = {whatsapp: 'WhatsApp', phone: 'Phone', email: 'Email', in_person: 'In person', portal: 'Reporting portal', other: 'Other channel'};
   const dateInput = (value) => value ? new Date(new Date(value).getTime() + 7200000).toISOString().slice(0, 16) : '';
@@ -114,25 +120,40 @@ function reviewContact(ctx, row) {
     <button class="btn primary">Save decision</button></form></section>`,action('issue-contacts','← Back to contacts','link'));
 }
 
+  function publicContact(ctx, authority, hazard = false) {
+    const office = publicOffices[authority];
+    const configured = ctx.contacts && Object.hasOwn(ctx.contacts,authority) ? ctx.contacts[authority] : {};
+    const row = {...office,...configured};
+    if (!row.label) return '';
+    const valid = n => /^\+27\d{9}$/.test(n || '');
+    const display = n => n.replace(/^\+27/,'0').replace(/^(\d{3})(\d{3})(\d{4})$/,'$1 $2 $3');
+    const call = (number, label) => valid(number) ? `<a href="tel:${escape(number)}">${escape(label)} · ${display(number)}</a>` : '';
+    const source = typeof row.url === 'string' && /^https:\/\//.test(row.url) ? `<a class="sd-source-link" href="${escape(row.url)}" target="_blank" rel="noopener noreferrer">Official contact page</a>` : '';
+    return `<div class="sd-public-office"><strong>${escape(authority)}</strong><p>${escape(row.label)}</p><div class="sd-contact-actions">
+      ${hazard ? call(row.emergency_telephone,'Emergency office') : ''}
+      ${valid(row.whatsapp) ? `<a href="https://wa.me/${row.whatsapp.slice(1)}" target="_blank" rel="noopener noreferrer">Open Eskom WhatsApp · ${display(row.whatsapp)}</a>` : ''}
+      ${call(row.telephone,'Call')}${call(row.backup_telephone,'Alternative office')}</div>${source}</div>`;
+  }
+
   function routing(ctx, issue) {
-    const registered = ctx.contacts && Object.hasOwn(ctx.contacts, issue.authority) ? ctx.contacts[issue.authority] : null;
+    const municipal = ['Amahlathi','Raymond Mhlaba'].find(n=>n.toLowerCase()===String(issue.municipality||'').trim().toLowerCase());
+    const local = municipal ? municipal+' Local Municipality' : '';
+    const unknown = issue.supply==='unknown' || !issue.authority;
+    const safety = issue.hazard ? '<div class="sd-danger-note"><strong>Immediate danger — act now</strong><p>Stay away from damaged electrical equipment. Call the responsible provider immediately; for an immediate threat to life call <a href="tel:112">112</a> from a mobile phone. Do not wait 72 hours.</p></div>' : '';
+    if (unknown) {
+      const offices = issue.service==='water' ? publicContact(ctx,'Amathole District Municipality') :
+        [local ? publicContact(ctx,local,issue.hazard) : publicContact(ctx,'Raymond Mhlaba Local Municipality',issue.hazard)+publicContact(ctx,'Amahlathi Local Municipality',issue.hazard),publicContact(ctx,'Eskom',issue.hazard)].join('');
+      return `<aside class="sd-guidance">${safety}<h3>Not sure who supplies this area?</h3><p>${issue.service==='water'?'Call Amathole District Municipality and ask which water service is responsible.':'Check the resident’s electricity bill or meter details. If unsure, call the municipal electricity office and ask whether the address is supplied by the municipality or Eskom.'}</p>${offices}<p>Select the confirmed supplier above before logging the external report.</p></aside>`;
+    }
     const guidance = {
-      bulk: 'Contact Amathole District Municipality and ask for water services.',
-      reticulation: 'Contact Amathole District Municipality for public reticulation. Record any confirmed local reporting arrangement when you confirm the report.',
-      municipal: 'Contact the relevant municipal electricity manager, official, or faults office.',
-      eskom: 'Send the fault location, customer meter number and description to Alfred on WhatsApp. Keep the reference and a screenshot. If it is still unresolved after 72 hours, request escalation to Kevin.',
-      unknown: 'Confirm who supplies this location before reporting the fault.',
-    }[issue.supply];
-    const approved = matchedContacts(ctx, issue);
-    const directEskom = issue.supply === 'eskom' ? '<div class="sd-contact-actions"><a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Open Eskom WhatsApp</a></div>' : '';
-    const contact = approved.length ? approved.map(contactCard).join('') : registered
-      ? `<a href="${escape(registered.url)}" target="_blank" rel="noopener noreferrer">${escape(registered.label)}</a>`
-      : (issue.supply === 'eskom'
-        ? '<a href="https://www.eskom.co.za/distribution/alfred-chat-bot/" target="_blank" rel="noopener noreferrer">Eskom WhatsApp · 0860 037 566</a>'
-        : '<p>Use your constituency’s approved contact for this authority.</p>');
-    return `<aside class="sd-guidance ${issue.hazard ? 'sd-danger' : ''}">
-      ${issue.hazard ? '<strong>Report the hazard immediately</strong><p>Keep clear. Call the responsible electricity provider or local emergency services now.</p>' : `<strong>${escape(issue.authority || 'Confirm the responsible authority')}</strong><p>${guidance}</p>`}
-      ${issue.hazard && issue.supply === 'eskom' ? '<p>Contact the provider’s emergency channel or emergency services immediately.</p>' : directEskom + contact}</aside>`;
+      bulk:'Ask for Water Services. Give the affected area, problem and number of households affected if known.',
+      reticulation:'Ask for Water Services. Give the location of the leak, burst pipe or outage and ask for a reference.',
+      municipal:'Call the municipal electricity office. Provide the address, fault and meter details if available. Ask for a reference.',
+      eskom:'Report to Alfred on WhatsApp. Have the customer meter number, address and description ready. Save the reference and a screenshot. After 72 hours, if unresolved, request escalation to Kevin.'
+    }[issue.supply] || 'Confirm the responsible office before reporting.';
+    const approved = matchedContacts(ctx,issue);
+    const publicOffice = publicContact(ctx,issue.authority,issue.hazard);
+    return `<aside class="sd-guidance">${safety}<h3>Who to contact</h3><p>${guidance}</p>${publicOffice || (approved.length?'':'<p>No verified number is available for this authority. Call the municipality’s published office to identify the correct supplier.</p>')}${approved.length?`<details><summary>Additional approved office contacts</summary>${approved.map(contactCard).join('')}</details>`:''}</aside>`;
   }
 
   async function directory(ctx) {
@@ -147,24 +168,24 @@ function reviewContact(ctx, row) {
 
   function draftForm(ctx) {
     const d = ctx.issueDraft;
-    const known = Boolean(d.municipality && d.ward);
+    const known = Boolean(d.municipality);
     const locked = authorityLocked(d);
     draw(ctx, d.id ? 'Edit fault details' : `Report ${kind(d).toLowerCase()} fault`,
       'Step 1 of 2 · Identify and report the problem',
       `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
-      <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'Which water supply is affected?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
+      <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'What is the water problem?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
       <details class="sd-location" ${known ? '' : 'open'}><summary><span class="sd-location-name">${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')}</span><span class="sd-location-edit">Change</span></summary>
       <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
       <div class="field"><label for="sd-ward">Ward (if known)</label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div></details>
       <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority (if known)</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${locked ? 'readonly' : ''}></div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
-      <div class="sd-approved-link" ${ctx.token || !d.authority || d.supply==='eskom'?'hidden':''}>${action('issue-draft-contacts', 'View approved contacts', 'link')}</div>
+      <div class="sd-approved-link" hidden></div>
       ${d.service === 'electricity' ? `<label class="sd-check"><input name="hazard" type="checkbox" ${d.hazard?'checked':''}>Immediate electrical danger (e.g. exposed live wires)</label><p class="sd-safety-note">Keep clear and report immediately to the responsible provider or emergency services. Do not wait for escalation.</p>` : ''}
       <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
-      <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area)}"></div>
-      <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description)}</textarea></div>
+      <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area || '')}"></div>
+      <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description || '')}</textarea></div>
       <div class="sd-actions sd-report-actions">${action('issue-copy-draft', 'Copy message for authority')}<button class="btn primary">Continue to log report</button></div>
-      <p class="sd-safety-note">Report using the contact shown above. You can continue even if you haven't reported yet, then confirm later.</p></form>
+      <p class="sd-safety-note">Saving these details does not contact the authority. You can save a draft and finish it later.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
   }
@@ -190,7 +211,7 @@ function reviewContact(ctx, row) {
     form.elements.authority.readOnly = locked;
     form.querySelector('.sd-authority-field').hidden = locked || d.supply==='unknown';
     form.querySelector('.sd-location-name').textContent = [d.municipality,d.ward].filter(Boolean).join(' · ') || 'Municipality and ward';
-    form.querySelector('.sd-approved-link').hidden = Boolean(ctx.token || !d.authority || d.supply==='eskom');
+    form.querySelector('.sd-approved-link').hidden = true;
     form.querySelector('.sd-routing-live').innerHTML = routing(ctx,d);
   }
 
@@ -308,6 +329,7 @@ function reviewContact(ctx, row) {
   }
 
   function confirmation(row) {
+    if(row.supply==='unknown' || !row.authority) return `<section class="sd-panel"><h2>Confirm the supplier first</h2><p>Use the contact guidance above. Once you know who supplies the area, update the fault details before confirming the report.</p>${action('issue-edit','Choose confirmed supplier','primary')}</section>`;
     const eskom = row.supply === 'eskom' && !row.hazard;
     return `<section class="sd-panel sd-report-step"><h2>Step 2 · Log the report</h2>
       <p>Complete this only after you have reported the fault to the authority.</p>
@@ -347,7 +369,7 @@ function reviewContact(ctx, row) {
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
       ${new Date() < eligible
         ? `<p>Wait until <strong>${escape(stamp(eligible))}</strong> (72 hours after reporting). If service is restored sooner, mark it resolved above.</p>`
-        : `<p>Eligible after 72 hours. Attach a screenshot of the original Eskom WhatsApp report under Supporting evidence if available, then send the request.</p><form data-form="issue-escalate">
+        : `<p>72 hours have passed. Check that the fault is still outstanding, and include the original WhatsApp screenshot if available. Kevin needs the reference, meter number, location and fault description.</p><form data-form="issue-escalate">
         ${[['reference', 'Eskom reference number'], ['ward', 'Ward'], ['municipality', 'Municipality']].filter(([key]) => !row[key])
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
@@ -361,7 +383,7 @@ function reviewContact(ctx, row) {
     const facts = [
       ['Authority', row.authority || 'Awaiting confirmation'], ['Municipality', row.municipality], ['Ward', row.ward],
       ['External report', stamp(row.reported_at)], ['Channel', channels[row.channel]], ['Official', row.official],
-      ['Reference', row.reference || (row.no_reference ? 'No reference provided' : '')],
+      ['Reference', row.reference || (row.no_reference ? 'No reference provided' : '')], ['Meter number', row.meter],
       ['Verified by', row.verified_by && `${row.verified_by} · ${stamp(row.verified_at)}`],
       ['Next follow-up', row.reported_at && !row.resolved_at ? stamp(nextFollowup(row)) : ''], ['Resolved', stamp(row.resolved_at)],
     ];
@@ -422,6 +444,7 @@ function reviewContact(ctx, row) {
     const row = ctx.issue;
     const url = `${prefix}/${row.id}`;
     const data = new FormData(form), version = row.version;
+    if(name==='issue-confirm' && Boolean(String(data.get('reference')||'').trim()) === data.has('no_reference')) throw new Error('Enter the reference number, or tick No reference received yet — not both.');
     const actions = {
       'issue-confirm': ['confirm', {version, reported_at: dateValue(data.get('reported')), channel: data.get('channel'),
         official: data.get('official') || '', reference: data.get('reference') || '', no_reference: data.has('no_reference'), meter: data.get('meter') || ''}, 'Report saved. Your follow-up date has been set.'],
@@ -443,7 +466,7 @@ function reviewContact(ctx, row) {
   }
 
   return {
-    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues, authorityLocked, model, followupDue, nextFollowup,
+    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues, authorityLocked, model, followupDue, nextFollowup, routing,
     async resumeDraftContacts(ctx) {
       ctx.issuePane = 'issues';
       await directory(ctx);
@@ -475,7 +498,7 @@ function reviewContact(ctx, row) {
           return open(ctx);
         case 'issue-service':
           await directory(ctx);
-          ctx.issueDraft = {service: value, supply: 'unknown', authority: '', hazard: false, municipality: personArea.municipality || '',
+          ctx.issueDraft = {service: value, supply: value==='water'?'reticulation':'unknown', authority: value==='water'?fixed.reticulation:'', hazard: false, municipality: personArea.municipality || '',
             ward: personArea.ward || '', request_id: crypto.randomUUID()};
           return draftForm(ctx);
         case 'issues': return list(ctx);
