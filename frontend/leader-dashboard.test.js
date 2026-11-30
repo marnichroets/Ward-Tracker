@@ -492,7 +492,7 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
   const vizTableSrc = extractFunctionSource(html, 'vizTable');
   const elements = { leaderWardCoverage: { innerHTML: '' }, leaderWardCoverageLabel: { textContent: '' } };
   const groupSrc = `${extractFunctionSource(html, 'vizIsNarrow')}\nconst leaderOpenGroups = new Map();\n${extractFunctionSource(html, 'leaderGroupOpen')}`;
-  const fn = new Function('$', `${escapeHtmlSrc}\n${vizHelperSrc}\n${hbarSrc}\n${pluralSrc}\n${pillSrc}\n${vizTableSrc}\n${groupSrc}\n${src}\nreturn renderWardCoverage;`)((id) => elements[id]);
+  const fn = new Function('$', `${escapeHtmlSrc}\n${vizHelperSrc}\n${hbarSrc}\n${pluralSrc}\n${pillSrc}\n${vizTableSrc}\n${groupSrc}\n${councillorDisplayNameSrc}\n${src}\nreturn renderWardCoverage;`)((id) => elements[id]);
   const XSS = '<img src=x onerror=alert(1)>';
   fn({ ward_performance: [
     { ward: 'Ward 1', ward_key: 'Amahlathi::Ward 1', municipality: 'Amahlathi', candidate: XSS, activities: 1, status: 'Active' },
