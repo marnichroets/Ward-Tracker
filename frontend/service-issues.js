@@ -129,10 +129,21 @@ function reviewContact(ctx, row) {
     return Boolean(fixed[d.supply] || (d.supply === 'municipal' && ['Amahlathi','Raymond Mhlaba'].some(v=>v.toLowerCase()===String(d.municipality).toLowerCase())));
   }
 
+  function reportCopyControls(d) {
+    const ready = d.supply !== 'unknown' && Boolean(d.authority);
+    return {
+      action: ready ? action('issue-copy-draft', 'Copy report text') : '',
+      helper: ready
+        ? 'Copy report text prepares a message with the location and fault details. Paste it into your own message to the responsible office; the app does not send it.'
+        : 'Choose the correct supply and responsible authority to prepare a message. You can still save the fault details as a draft.',
+    };
+  }
+
   function draftForm(ctx) {
     const d = ctx.issueDraft;
     const known = Boolean(d.municipality);
     const locked = authorityLocked(d);
+    const copyControls = reportCopyControls(d);
     draw(ctx, d.id ? 'Edit fault details' : `Report ${kind(d).toLowerCase()} fault`,
       'Step 1 of 2 · Identify and report the problem',
       `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
@@ -147,8 +158,8 @@ function reviewContact(ctx, row) {
       <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area || '')}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description || '')}</textarea></div>
-      <div class="sd-actions sd-report-actions">${d.supply !== 'unknown' && d.authority ? action('issue-copy-draft', 'Copy report text') : ''}<button class="btn primary">Save fault details</button></div>
-      <p class="sd-safety-note">${d.supply !== 'unknown' && d.authority ? 'Copy report text prepares a message with the location and fault details. Paste it into your own message to the responsible office; the app does not send it.' : 'Choose the correct supply and responsible authority to prepare a message. You can still save the fault details as a draft.'}</p>
+      <div class="sd-actions sd-report-actions">${copyControls.action}<button class="btn primary">Save fault details</button></div>
+      <p class="sd-safety-note sd-copy-help">${copyControls.helper}</p>
       <p class="sd-safety-note">Saving these details does not contact the authority. You can save a draft and finish it later.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
@@ -178,6 +189,9 @@ function reviewContact(ctx, row) {
     form.querySelector('.sd-location-name').textContent = [d.municipality,d.ward].filter(Boolean).join(' · ') || 'Municipality and ward';
     form.querySelector('.sd-approved-link').hidden = true;
     form.querySelector('.sd-routing-live').innerHTML = routing(ctx,d);
+    const copyControls = reportCopyControls(d);
+    form.querySelector('.sd-report-actions').innerHTML = `${copyControls.action}<button class="btn primary">Save fault details</button>`;
+    form.querySelector('.sd-copy-help').textContent = copyControls.helper;
   }
 
   async function saveDraft(ctx, form) {
