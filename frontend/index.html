@@ -1040,7 +1040,6 @@
       <h2 id="homeToolsTitle">Your workspace</h2>
       <div class="home-tool-list">
       <button type="button" id="serviceCouncillorOpen" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 21 11.5Z"/><path d="M10 9h6M10 13h4"/></svg></span><span class="home-tool-text"><strong>Service Delivery</strong><small>Find contacts, prepare and track reports</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
-      <button type="button" id="myInventory" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4V7Z"/><path d="m3 7 9 4 9-4m-9 4v10m-4.5-16 9 4"/></svg></span><span class="home-tool-text"><strong>My Inventory</strong><small>Confirm your equipment and requests</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
       </div>
     </section>
 
@@ -1379,6 +1378,11 @@
 
         <div class="coord-report-grid">
     <div class="card coordinator-report-card">
+      <div class="panel-title">Inventory</div>
+      <div class="panel-subtitle">Manage equipment allocated to councillors and staff.</div>
+      <button class="btn primary" id="coordinatorInventoryOpen">Manage inventory</button>
+    </div>
+    <div class="card coordinator-report-card">
       <div class="panel-title">Canvassing Activities</div>
       <div class="panel-subtitle">Door-to-door, telecanvassing, info tables and house meetings for the selected week.</div>
       <button class="btn primary" id="exportSmartsheetCanvassingXlsx">Download Excel</button>
@@ -1534,6 +1538,10 @@
     </div>
   </div>
 
+  <section class="screen" id="screenCoordinatorInventory">
+    <div class="adminhead"><h1>Inventory register</h1><a href="#" id="coordinatorInventoryBack">Back</a></div>
+    <div id="coordinatorInventoryMount"></div>
+  </section>
   <!-- Ntsikana Canvassing Calendar (Coordinator, read-only) -->
   <div class="screen" id="screenCalendar">
     <div class="adminhead">
@@ -2209,7 +2217,7 @@ function show(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   $(id).classList.add('active');
   const wrap = document.querySelector('.wrap');
-  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenOperationsCalendar' || id==='screenProvincialDemo');
+  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenCoordinatorInventory' || id==='screenOperationsCalendar' || id==='screenProvincialDemo');
   if(wrap) wrap.classList.toggle('candwide', id==='screenWeek');
   // Charts size themselves to their container, which has no width while the
   // screen is hidden — redraw once it is actually on screen.
