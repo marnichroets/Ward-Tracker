@@ -121,7 +121,7 @@ export const SCENARIOS = {
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;
       if (count < 1) throw new Error('Missing seeded reports');
-      await expect('.sd-reports-focus', 'Submitted reports');
+      await expect('.sd-reports-focus', 'All reports');
       await expect('.sd-eskom-focus', 'awaiting your action');
       if(document.querySelector(root+' [data-sd="inventory"], '+root+' [data-sd="issue-contacts"]')) throw new Error('Unrelated navigation visible');
       if(document.querySelectorAll(root+' [data-sd="eskom-register"]').length!==1)throw new Error('Duplicate escalation shortcuts');
