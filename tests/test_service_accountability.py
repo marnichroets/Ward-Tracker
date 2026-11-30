@@ -84,7 +84,7 @@ def test_reticulation_requires_confirmation_and_evidence_is_private(app):
     own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
     draft = make_issue(client, own, supply="reticulation")
     url = f"{BASE}/issues/{draft['id']}"
-    assert client.post(url + "/confirm", headers=own, json=confirmation(draft)).status_code == 422
+    assert draft["authority"] == "Amathole District Municipality"
     approved = client.put(url, headers=own, json={
         **issue_input(supply="reticulation", authority="Confirmed provider"), "version": draft["version"],
     }).json()

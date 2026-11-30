@@ -563,7 +563,7 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
     comparison: { activities: { label: 'Up 20% vs last week' } },
   });
   const s = elements.leaderSummary.innerHTML;
-  assert.ok(s.includes('12 activities') && s.includes('9 of 28 candidates') && s.includes('5 of 35 wards'));
+  assert.ok(s.includes('12 activities') && s.includes('9 of 28 councillors') && s.includes('5 of 35 wards'));
   assert.ok(s.includes('up 20% vs last week') && s.includes('7 were canvassing activities'));
   assert.ok(!s.includes('waiting for official capture'), 'the executive summary omits manual capture administration');
   assert.ok(s.indexOf('class="sum-main"') < s.indexOf('class="sum-more"'), 'headline sentence first; detail sentence separately hideable on phones');
@@ -611,7 +611,7 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
   assert.ok(els.leaderWeeklyActivitySubtitle.textContent.includes('7 Sep – 13 Sep 2026'), 'subtitle must show the selected week period');
   assert.ok(els.leaderWeeklyActivitySubtitle.textContent.includes('5') && els.leaderWeeklyActivitySubtitle.textContent.includes('24'), 'subtitle must show "Candidates reporting: X / Y"');
   const rowsHtml = els.leaderLoggedList.innerHTML;
-  assert.ok(rowsHtml.includes('>Date<') && rowsHtml.includes('>Candidate<') && rowsHtml.includes('>Municipality<') && rowsHtml.includes('>Ward<') && rowsHtml.includes('>Activity<') && rowsHtml.includes('>Venue / Area<') && rowsHtml.includes('>Participants<') && rowsHtml.includes('>Evidence<'), 'table headers must match the required column set');
+  assert.ok(rowsHtml.includes('>Date<') && rowsHtml.includes('>Councillor<') && rowsHtml.includes('>Municipality<') && rowsHtml.includes('>Ward<') && rowsHtml.includes('>Activity<') && rowsHtml.includes('>Venue / Area<') && rowsHtml.includes('>Participants<') && rowsHtml.includes('>Evidence<'), 'table headers must match the required column set');
   assert.ok(rowsHtml.includes('Ndileka Ngxakangxaka') && rowsHtml.includes('Willem Pieter Bezuidenhout'));
   assert.ok(rowsHtml.includes('3'), 'a non-zero participant count must show as a number');
   assert.ok(rowsHtml.includes('1 photo'), 'evidence count must show as "1 photo"');
