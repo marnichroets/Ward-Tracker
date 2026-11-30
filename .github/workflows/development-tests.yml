@@ -5,6 +5,7 @@ on:
     branches:
       - dev/pho-premium-upgrade
       - dev/executive-takeover
+      - chatgpt/coordinator-inventory
 
 permissions:
   contents: read
