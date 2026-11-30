@@ -35,6 +35,7 @@ class IssueFields(StrictModel):
     ward: Short = ""
     authority: Short = ""
     hazard: bool = False
+    supplier_confirmed: bool = False
 
 
 class CreateIssue(IssueFields):
@@ -97,6 +98,8 @@ def checked_fields(body, actor):
         raise ValueError("Choose the relevant supply type.")
     if body.hazard and body.service != "electricity":
         raise ValueError("The immediate electrical hazard flag applies to electricity issues.")
+    if body.service == "electricity" and body.supply in {"eskom", "municipal"} and not body.supplier_confirmed:
+        raise ValueError("Check the resident’s electricity bill or prepaid receipt and confirm the supplier.")
     data = body.model_dump(include=set(IssueFields.model_fields))
     municipality = municipality_name(body.municipality or actor.get("municipality", ""))
     ward = body.ward or actor.get("ward", "")
