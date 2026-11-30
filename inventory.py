@@ -141,6 +141,8 @@ def router_for(database, roster, access, route_class):
     async def transfer(body: Transfer, actor=Depends(access)):
         lead(actor)
         doc = await state()
+        if doc["version"] != body.version:
+            raise HTTPException(409, "Inventory changed. Refresh before saving.")
         known_holders = await known(doc)
         if body.source == body.destination or body.destination not in known_holders or (body.source and body.source not in known_holders):
             raise HTTPException(422, "Choose distinct registered equipment holders.")
