@@ -8,7 +8,7 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
     if(ctx.leader || ctx.coordinator){
       draw(ctx,'Constituency inventory',ctx.coordinator?'Record equipment centrally.':'Read-only equipment register.',
       `<section class="sd-panel"><h2>Equipment recorded</h2><p>${summary.total} items · ${summary.damaged} damaged or unusable · ${holders.filter(h=>h.confirmed_at).length} submitted inventories</p><ul>${Object.entries(summary.categories).map(([k,v])=>`<li>${escape(k)} · ${v}</li>`).join('')}</ul></section>
-      <section class="sd-panel"><h2>Equipment holders</h2>${holders.map(h=>`<details><summary>${escape(h.name)} · ${h.confirmed_at?'Confirmed':h.history.length||h.items.length?'Recorded':'No inventory recorded'}</summary>
+      <section class="sd-panel"><h2>Equipment holders</h2>${holders.map(h=>`<details><summary>${escape(window.councillorDisplayName ? window.councillorDisplayName(h.name) : h.name)} · ${h.confirmed_at?'Confirmed':h.history.length||h.items.length?'Recorded':'No inventory recorded'}</summary>
       <ul>${h.items.map(i=>`<li>${i.quantity} ${escape(i.category)} · ${escape(i.condition)} ${escape(i.description)}</li>`).join('')}</ul>
       ${h.request_2027?`<p>2027 request · ${escape(h.request_2027)}</p>`:''}${ctx.coordinator?action('inventory-edit','Edit equipment','outline',`data-value="${escape(h.id)}"`):''}</details>`).join('')}</section>
       ${ctx.coordinator?`<section class="sd-panel"><h2>Allocation or transfer</h2><form data-form="inventory-transfer">
