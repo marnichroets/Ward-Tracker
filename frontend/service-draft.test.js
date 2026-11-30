@@ -17,5 +17,7 @@ assert.ok(authorityLocked(next));
 next=model(next,{...fields,supply:'unknown',authority:'Eskom'});
 assert.equal(next.authority,'');
 assert.ok(!authorityLocked(next));
-assert.equal(model({...draft,hazard:true},fields).hazard,true);
+assert.equal(model(draft,{...fields,hazard:'on'}).hazard,true);
+assert.equal(model({...draft,hazard:true},fields).hazard,false);
+assert.equal(model({...draft,service:'water'},{...fields,hazard:'on'}).hazard,false);
 console.log('Service draft routing and field preservation passed');
