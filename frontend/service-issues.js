@@ -294,7 +294,7 @@ function reviewContact(ctx, row) {
       `<section class="sd-panel sd-case-list sd-eskom-focus"><div class="sd-case-heading"><h2>Eskom requests needing attention</h2>${action('eskom-register','View all requests','outline')}</div>
       ${ctx.eskomSummary ? `<p><strong>${ctx.eskomSummary.new} awaiting your action</strong> · ${ctx.eskomSummary.actioned} escalated, still open</p>${eskRows}` : '<p>Could not load escalation requests. Open the register to try again.</p>'}</section>
       <section class="sd-panel sd-case-list sd-reports-focus"><h2 tabindex="-1" id="sd-issue-list">Councillor reports</h2>
-      <div class="sd-report-tabs" aria-label="Filter reports">${reportFilters.map(([id,label])=>`<button type="button" class="sd-filter" data-sd="issue-filter" data-value="${id}" aria-pressed="${key===id}">${label} <strong>${totals[id]}</strong></button>`).join('')}</div>
+      <div class="sd-report-tabs" role="group" aria-label="Filter reports">${reportFilters.map(([id,label])=>`<button type="button" class="sd-filter" data-sd="issue-filter" data-value="${id}" aria-pressed="${key===id}">${label} <strong>${totals[id]}</strong></button>`).join('')}</div>
       ${searchControls(ctx,result.issues)}
       ${reports.length ? '<ul>'+reports.map(row=>`<li><button type="button" class="sd-row" data-sd="issue-detail" data-value="${escape(row.id)}">
       <span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span><span class="sd-row-main"><strong>${escape(row.area)} · ${kind(row)}</strong>

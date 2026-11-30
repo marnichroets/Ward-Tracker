@@ -151,7 +151,7 @@
   .wp-range{font-size:19px;font-weight:800;color:var(--navy);margin-top:1px;letter-spacing:-.01em;}
   .wp-count{min-width:44px;height:44px;border-radius:12px;background:var(--wk-wash);color:var(--wk-ink);font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 8px;}
   .wp-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 10px;}
-  .wp-day{border-radius:8px;background:var(--paper);text-align:center;padding:5px 0;font-size:10.5px;font-weight:700;color:var(--ink-4);line-height:1.2;}
+  .wp-day{border-radius:8px;background:var(--paper);text-align:center;padding:5px 0;font-size:10.5px;font-weight:700;color:var(--ink-3);line-height:1.2;}
   .wp-day b{display:block;font-size:14px;color:var(--ink-3);}
   .wp-day i{display:block;font-style:normal;font-size:10.5px;font-weight:800;height:13px;}
   .wp-day.has{background:var(--wk-wash);color:var(--wk-ink);}
@@ -228,7 +228,7 @@
   .campaignsSection .sectiontitle{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--blue);margin-bottom:8px;}
   .campaigncard{background:#fff;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:12px 14px;margin-bottom:9px;}
   .campaigncard .cname{font-size:15px;font-weight:800;color:var(--ink);}
-  .campaigncard .crange{font-size:12.5px;color:#8B93A0;margin-top:2px;}
+  .campaigncard .crange{font-size:12.5px;color:var(--ink-3);margin-top:2px;}
   .campaigncard .cbadge{display:inline-block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 8px;border-radius:20px;margin-top:6px;background:var(--blue-light);color:var(--blue);}
   .campaigncard .cbadge.archived{background:#F3F1EC;color:#8B93A0;}
   .campaigncard .ccount{font-size:12px;color:#6B7280;margin-top:4px;}
@@ -983,7 +983,7 @@
       <p class="landing-description">Activities, community issues and constituency operations.</p>
     </div>
     <div class="card">
-      <div class="rolegrid" aria-label="Choose access type">
+      <div class="rolegrid" role="group" aria-label="Choose access type">
         <button type="button" class="rolebtn selected" data-role="candidate">Councillors</button>
         <button type="button" class="rolebtn" data-role="coordinator">Coordinator</button>
         <button type="button" class="rolebtn" data-role="leader">Constituency Leader</button>
@@ -991,7 +991,7 @@
       <div class="field">
         <label for="whoName">Your name</label>
         <div class="name-input-wrap">
-          <input type="text" id="whoName" placeholder="e.g. Nomsa Dlamini" autocomplete="off" aria-autocomplete="list" aria-controls="nameSuggestions" aria-expanded="false">
+          <input type="text" id="whoName" role="combobox" placeholder="e.g. Nomsa Dlamini" autocomplete="off" aria-autocomplete="list" aria-controls="nameSuggestions" aria-expanded="false">
           <div id="nameSuggestions" class="name-suggestions" role="listbox" hidden></div>
         </div>
       </div>
@@ -1878,7 +1878,7 @@
     </div>
   </section>
   <section class="screen" id="screenProvincialDashboard">
-    <header class="pho-live-appbar"><div><div class="pho-live-eyebrow">Provincial Head Office</div><h1>Constituency overview</h1></div><button type="button" class="btn outline" id="phoLogout">Sign out</button></header>
+    <header class="pho-live-appbar"><div><div class="pho-live-eyebrow">Provincial Head Office</div><h1 id="phoDashboardTitle" tabindex="-1">Constituency overview</h1></div><button type="button" class="btn outline" id="phoLogout">Sign out</button></header>
     <div id="phoLiveContent" class="pho-live-content"></div>
   </section>
   <section class="screen" id="screenProvincialDemo">
@@ -2528,14 +2528,17 @@ function hideNameSuggestions(){
   suggestionIndex = -1;
   $('nameSuggestions').hidden = true;
   $('whoName').setAttribute('aria-expanded','false');
+  $('whoName').removeAttribute('aria-activedescendant');
 }
 function renderNameSuggestions(){
   const matches = matchingRosterNames($('whoName').value);
   const box = $('nameSuggestions');
   if(matches.length===0){ hideNameSuggestions(); return; }
-  box.innerHTML = matches.map((p,i)=>`<button type="button" class="name-suggestion" role="option" aria-selected="${i===suggestionIndex}" data-name="${escapeHtml(p.name)}">${escapeHtml(councillorDisplayName(p.name))}</button>`).join('');
+  box.innerHTML = matches.map((p,i)=>`<button type="button" tabindex="-1" id="roster-suggestion-${i}" class="name-suggestion" role="option" aria-selected="${i===suggestionIndex}" data-name="${escapeHtml(p.name)}">${escapeHtml(councillorDisplayName(p.name))}</button>`).join('');
   box.hidden = false;
   $('whoName').setAttribute('aria-expanded','true');
+  if (suggestionIndex >= 0) $('whoName').setAttribute('aria-activedescendant', `roster-suggestion-${suggestionIndex}`);
+  else $('whoName').removeAttribute('aria-activedescendant');
 }
 let selectedRosterPerson = null;
 function selectRosterName(person){
@@ -2545,6 +2548,7 @@ function selectRosterName(person){
   hideNameSuggestions();
 }
 $('whoName').addEventListener('input', ()=>{
+  suggestionIndex = -1;
   // Typing invalidates any prior selection — only clicking/tapping a
   // suggestion (or picking one with the keyboard) counts as selecting.
   if(!selectedRosterPerson || $('whoName').value.trim() !== councillorDisplayName(selectedRosterPerson.name)){
@@ -4435,6 +4439,7 @@ const vizTooltip = (()=>{
   if(typeof document === 'undefined') return null;
   const el = document.createElement('div');
   el.className = 'viz-tooltip';
+  el.hidden = true;
   el.setAttribute('role', 'tooltip');
   document.body.appendChild(el);
   return el;
@@ -4448,6 +4453,7 @@ function showVizTooltip(target, x, y){
     div.textContent = line;   // labels are data: never innerHTML
     return div;
   }));
+  vizTooltip.hidden = false;
   vizTooltip.classList.add('show');
   const r = vizTooltip.getBoundingClientRect();
   const left = Math.min(window.innerWidth - r.width - 8, Math.max(8, x + 14));
@@ -4455,7 +4461,7 @@ function showVizTooltip(target, x, y){
   vizTooltip.style.left = left + 'px';
   vizTooltip.style.top = top + 'px';
 }
-function hideVizTooltip(){ if(vizTooltip) vizTooltip.classList.remove('show'); }
+function hideVizTooltip(){ if(vizTooltip) { vizTooltip.classList.remove('show'); vizTooltip.hidden = true; } }
 
 // Current-week schedule: uses the existing authorized Leadership Dashboard data,
 // not a new table, endpoint or reporting calculation.

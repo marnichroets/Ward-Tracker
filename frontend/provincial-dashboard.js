@@ -79,12 +79,21 @@
     const status = root.document.getElementById('phoLoginStatus');
     status.textContent = message || '';
     status.className = message ? 'status show err' : 'status';
+    loginForm.elements.username.focus();
+  }
+
+  function showDashboard() {
+    root.show('screenProvincialDashboard');
+    root.document.getElementById('phoDashboardTitle').focus();
+    return loadDashboard('last_4_weeks');
   }
 
   async function loadDashboard(preset) {
     if (!token) return showLogin('Please sign in with your PHO account.');
     const mount = root.document.getElementById('phoLiveContent');
-    mount.innerHTML = `<p class='pho-live-loading'>Loading constituency records…</p>`;
+    const focusedControl = mount.contains(root.document.activeElement) ? root.document.activeElement.id : '';
+    mount.setAttribute('aria-busy', 'true');
+    if (!mount.firstElementChild) mount.innerHTML = `<p class='pho-live-loading' role='status'>Loading constituency records…</p>`;
     try {
       const data = await root.api('/api/pho/dashboard?preset=' + encodeURIComponent(preset || 'last_4_weeks'), {
         headers: {Authorization: 'Bearer ' + token}
@@ -92,27 +101,36 @@
       if (root.WARD_TRACKER_CONFIG?.environment === 'local-synthetic') {
         data.scope = {...data.scope, notice: 'Synthetic constituency records for local testing.'};
       }
+      const restoreFocus = focusedControl && root.document.activeElement.id === focusedControl;
       mount.innerHTML = dashboard.render(data);
       const period = root.document.getElementById('phoPeriod');
       period.value = preset || 'last_4_weeks';
       period.addEventListener('change', () => loadDashboard(period.value));
       root.document.getElementById('phoRefresh').addEventListener('click', () => loadDashboard(period.value));
       root.document.getElementById('phoUpdated').textContent = new Date().toLocaleString('en-ZA', {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'});
+      if (restoreFocus) root.document.getElementById(focusedControl)?.focus();
     } catch (error) {
       if (error.status === 401) {
         token = '';
         root.localStorage.removeItem(tokenKey);
         return showLogin('Your PHO session has ended. Please sign in again.');
       }
-      mount.innerHTML = `<p class='pho-live-error'>Could not load the dashboard. Check your connection and try again.</p>`;
+      mount.innerHTML = `<p class='pho-live-error' role='alert' tabindex='-1'>Could not load the dashboard. Check your connection and try again.</p>`;
+      if (focusedControl) mount.firstElementChild.focus();
+    } finally {
+      mount.removeAttribute('aria-busy');
     }
   }
 
   root.document.getElementById('openProvincialLogin').addEventListener('click', () => {
-    if (token) { root.show('screenProvincialDashboard'); loadDashboard('last_4_weeks'); }
+    if (token) showDashboard();
     else showLogin('');
   });
-  root.document.getElementById('phoLoginBack').addEventListener('click', () => root.show('screenWho'));
+  function returnToRoles() {
+    root.show('screenWho');
+    root.document.getElementById('openProvincialLogin').focus();
+  }
+  root.document.getElementById('phoLoginBack').addEventListener('click', returnToRoles);
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = loginForm.querySelector('button[type=submit]');
@@ -128,8 +146,7 @@
       token = result.token;
       root.localStorage.setItem(tokenKey, token);
       loginForm.elements.password.value = '';
-      root.show('screenProvincialDashboard');
-      await loadDashboard('last_4_weeks');
+      await showDashboard();
     } catch (error) {
       status.textContent = error.status === 401 ? 'Username or password is incorrect.' : 'Could not sign in. Try again.';
       status.className = 'status show err';
@@ -142,10 +159,10 @@
     token = '';
     root.localStorage.removeItem(tokenKey);
     root.document.getElementById('phoLiveContent').innerHTML = '';
-    root.show('screenWho');
+    returnToRoles();
   });
   if (root.location.hash.replace('#', '').toLowerCase() === 'pho') {
-    if (token) { root.show('screenProvincialDashboard'); loadDashboard('last_4_weeks'); }
+    if (token) showDashboard();
     else showLogin('');
   }
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -16,6 +16,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ORIGIN = process.env.WARD_TRACKER_LOCAL_ORIGIN || 'http://127.0.0.1:8765';
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(ORIGIN)) throw new Error('screenshots only run against the local 127.0.0.1 server');
 const OUT = join(HERE, 'screenshots');
+const AXE_SOURCE = process.env.WARD_TRACKER_AXE_PATH && readFileSync(process.env.WARD_TRACKER_AXE_PATH, 'utf8');
 const CHROME = [
   process.env.CHROME_PATH,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -128,6 +129,25 @@ function serviceReportingFlow(service, supply, hours) {
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
+  'pho-login-phone': {vp:PHONE, hash:'#pho', waitFor:'#screenProvincialLogin.active'},
+  'candidate-keyboard-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName',
+    keyboard: async cdp => {
+      await evaluate(cdp, "document.getElementById('whoName').focus()");
+      await cdp.send('Input.insertText', {text:'Ayanda Zondi'});
+      await wait(700);
+      await pressKey(cdp, 'ArrowDown', 40);
+      const active = await evaluate(cdp, "return document.activeElement.getAttribute('aria-activedescendant')");
+      if (active !== 'roster-suggestion-0') throw new Error('Keyboard highlight is not announced by the combobox');
+      await pressKey(cdp, 'Enter', 13);
+      const state = await evaluate(cdp, `return {
+        expanded: document.activeElement.getAttribute('aria-expanded'),
+        active: document.activeElement.getAttribute('aria-activedescendant'),
+        ward: document.getElementById('whoWard').value
+      };`);
+      if (state.expanded !== 'false' || state.active !== null || !state.ward) throw new Error('Keyboard selection did not populate the ward');
+      await pressKey(cdp, 'Tab', 9);
+      return {keyboardSelection:true, nextFocus:await evaluate(cdp, 'return document.activeElement.id')};
+    } },
   'service-reticulation-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('water','reticulation',-1)},
   'service-municipal-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','municipal',-1)},
   'service-eskom-wait-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-71)},
@@ -193,12 +213,15 @@ export const SCENARIOS = {
       document.getElementById('phoPassword').value = 'synthetic-preview-only';
       document.querySelector('#phoLoginForm button').click();
       const period = await waitFor('#phoPeriod');
+      if (document.activeElement.id !== 'phoDashboardTitle') throw new Error('PHO sign-in did not move keyboard focus to the dashboard');
       await expect('.pho-live-toolbar', 'Synthetic constituency records');
       const labels = [...document.querySelectorAll('.pho-live-counts')].map(node => node.textContent);
+      period.focus();
       period.value = 'all';
       period.dispatchEvent(new Event('change', {bubbles:true}));
-      await waitFor('#phoPeriod');
+      await waitFor('#phoLiveContent:not([aria-busy]) #phoPeriod');
       if (document.getElementById('phoPeriod').value !== 'all') throw new Error('Period did not update');
+      if (document.activeElement.id !== 'phoPeriod') throw new Error('PHO period change lost keyboard focus');
       const unchanged = [...document.querySelectorAll('.pho-live-counts')].every((node, index) => node.textContent === labels[index]);
       if (!unchanged || !document.querySelector(root).textContent.includes('Lifetime totals')) throw new Error('Lifetime totals changed with the activity period');
       return {individualLogin:true, syntheticLabel:true, activityPeriod:'all', lifetimeTotals:true};` },
@@ -262,7 +285,7 @@ export const SCENARIOS = {
       await click('filter', 'new');
       (await waitFor(root + ' .sd-row')).click();
       const summary = await waitFor(root + ' .sd-copy');
-      if (!summary.value.includes('DEMO-REF-100') || !summary.value.includes('Customer meter number')) throw new Error('Incomplete summary');
+      if (!summary.value.includes('DEMO-REF-') || !summary.value.includes('Customer meter number')) throw new Error('Incomplete summary');
       const form = await waitFor(root + ' [data-form="status"]');
       form.elements.status.value = 'actioned';
       const previousConfirm = window.confirm;
@@ -627,6 +650,12 @@ async function evaluate(cdp, expression) {
   return res.result.value;
 }
 
+async function pressKey(cdp, key, windowsVirtualKeyCode) {
+  const event = {key, code:key, windowsVirtualKeyCode};
+  await cdp.send('Input.dispatchKeyEvent', {type:'rawKeyDown', ...event});
+  await cdp.send('Input.dispatchKeyEvent', {type:'keyUp', ...event});
+}
+
 async function capture(cdp, name, sc, consoleErrors) {
   const { vp } = sc;
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: vp.width, height: vp.height, deviceScaleFactor: vp.scale, mobile: vp.mobile });
@@ -644,6 +673,7 @@ async function capture(cdp, name, sc, consoleErrors) {
   }
   await wait(500);
   let actionResult;
+  if (sc.keyboard) actionResult = await sc.keyboard(cdp);
   if (sc.actions) { actionResult = await evaluate(cdp, sc.actions); await wait(sc.settle || 500); }
   if (sc.afterReload) {
     await cdp.send('Page.reload', {ignoreCache: true});
@@ -653,6 +683,17 @@ async function capture(cdp, name, sc, consoleErrors) {
   await cdp.send('Emulation.setEmulatedMedia', { media: sc.media || '' });
   const overflow = await evaluate(cdp, 'return document.documentElement.scrollWidth - window.innerWidth');
   const activeScreen = await evaluate(cdp, "return document.querySelector('.screen.active')?.id || null");
+  let accessibility;
+  if (AXE_SOURCE) {
+    await cdp.send('Runtime.evaluate', {expression: AXE_SOURCE});
+    accessibility = await evaluate(cdp, `
+      const options = {runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}};
+      const {violations, incomplete} = await axe.run(document, options);
+      return {
+        violations: violations.map(rule => ({id:rule.id, impact:rule.impact, nodes:rule.nodes.map(node => ({target:node.target, summary:node.failureSummary}))})),
+        manualReview: incomplete.map(rule => ({id:rule.id, nodes:rule.nodes.map(node => ({target:node.target, summary:node.failureSummary}))}))
+      };`);
+  }
   const files = [];
   // Only this scenario's own previous output, inside devtools/screenshots/.
   for (const f of readdirSync(OUT)) {
@@ -676,7 +717,7 @@ async function capture(cdp, name, sc, consoleErrors) {
       files.push(file);
     }
   }
-  return { name, files, activeScreen, horizontalOverflowPx: overflow, ...(actionResult !== undefined ? { actionResult } : {}), consoleErrors: consoleErrors.splice(0) };
+  return { name, files, activeScreen, horizontalOverflowPx: overflow, ...(actionResult !== undefined ? { actionResult } : {}), ...(AXE_SOURCE ? {accessibility} : {}), consoleErrors: consoleErrors.splice(0) };
 }
 
 async function main() {

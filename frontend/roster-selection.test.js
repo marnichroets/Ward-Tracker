@@ -64,7 +64,7 @@ const continueHandlerBody = extractBlock(html, "$('whoContinue').onclick = async
 
 function buildHarness(rosterData) {
   const elements = {
-    whoName: { value: '', setAttribute() {} },
+    whoName: { value: '', setAttribute() {}, removeAttribute() {} },
     whoWard: { value: '' },
     whoStatus: { textContent: '', className: '' },
     whoContinue: { disabled: false, textContent: 'Continue' },
