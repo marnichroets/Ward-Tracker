@@ -7,7 +7,7 @@
   const councillor = $('serviceCouncillorMount');
   const coordinator = $('coordinatorInventoryMount');
   const escape = escapeHtml;
-  const labels = {new: 'New', actioned: 'Actioned', resolved: 'Resolved'};
+  const labels = {new: 'Awaiting action', actioned: 'Escalated · still open', resolved: 'Resolved'};
   const sdf = new Intl.DateTimeFormat('en-ZA', {timeZone: 'Africa/Johannesburg', dateStyle: 'medium', timeStyle: 'short'});
   const stamp = (value) => value ? `${sdf.format(new Date(value))} SAST` : '';
   const action = (name, text, style = 'outline', attrs = '') =>
@@ -103,7 +103,7 @@
   }
 
   const metrics = [
-    ['new', 'New escalation requests'], ['actioned', 'Escalations actioned'],
+    ['new', 'Awaiting your action'], ['actioned', 'Escalated · still open'],
     ['outstanding', 'Outstanding escalations'], ['resolved', 'Resolved escalations'],
   ];
 
@@ -127,7 +127,7 @@
         <p>${rows.length} ${rows.length === 1 ? 'request' : 'requests'}</p>
         ${rows.length ? `<ul>${rows.map((row) => `<li><button type="button" class="sd-row" data-sd="detail" data-value="${escape(row.id)}">
           <span class="sd-service-mark" aria-hidden="true">E</span>
-          <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape(row.ward)} · ${escape(row.municipality)} · ${escape(stamp(row.created_at))}</span></span>
+          <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape(row.ward)} · ${escape(row.municipality)} · ${escape(row.owner_name || '')} · ${escape(stamp(row.created_at))}</span></span>
           ${badge(row.status)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
           : '<p class="sd-empty">No escalation requests to show.</p>'}</section>`,
       `${action('issues', ctx.leader ? 'Service overview' : 'My issues', 'outline')}${action('list', 'Refresh', 'link')}${ctx.leader ? '' : action('lock', 'Sign out of requests', 'link')}`);
@@ -136,6 +136,8 @@
   async function list(ctx) {
     ctx.issuePane = 'eskom';
     ctx.data = await json(ctx, endpoint);
+    if (ctx.leader && ctx.filter === null && !ctx.queueOpened) ctx.filter = 'new';
+    ctx.queueOpened = true;
     ctx.detail = null;
     listing(ctx);
   }
@@ -175,7 +177,7 @@
          </select></div><button class="btn outline">Save status</button></form>` : ''}
        </section>
        ${ctx.leader ? `<section class="sd-panel sd-copy-card"><h2>Copy escalation summary</h2>
-         <p>Use this summary when you contact Eskom. Update the register after you take action.</p>
+         <p>Copy the details, contact Eskom through your approved escalation channel, then mark the request actioned. Mark resolved only after confirmation.</p>
          <textarea class="sd-copy" readonly aria-label="Complete Eskom escalation summary">${escape(summary(row))}</textarea>
          ${action('copy', 'Copy summary', 'primary')}</section>` : ''}</div>`,
       action('list', ctx.leader ? '← Back to register' : '← My Eskom requests', 'link'));
@@ -255,7 +257,7 @@
       run(ctx, event.submitter, () => submit(ctx, event.target));
     });
     root.addEventListener('change', (event) => {
-      if (['supply', 'ward', 'municipality', 'authority'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
+      if (['supply', 'ward', 'municipality', 'authority', 'hazard'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
         issues.change(contexts.get(root), event.target.form, event.target.name);
       }
     });
