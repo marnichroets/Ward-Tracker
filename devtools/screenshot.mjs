@@ -123,6 +123,7 @@ export const SCENARIOS = {
       if (count < 5) throw new Error('Missing seeded accountability issues');
       await expect('.sd-kpis', 'Independently verified');
       await expect('.sd-case-list', 'Awaiting external reporting');
+      await expect('.sd-eskom-priority', 'awaiting action');
       return {count, separateEscalationQueue: !!document.querySelector(root + ' [data-sd="eskom-register"]')};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
