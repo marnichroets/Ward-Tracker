@@ -19,6 +19,7 @@ from pymongo.errors import DuplicateKeyError
 import service_delivery as sd
 from leadership_reporting import municipality_from_text, safe_normalize_actual_ward_value
 from service_issues_api import register_issue_routes
+from inventory import router_for as inventory_router
 
 Code = Annotated[str, StringConstraints(min_length=24, max_length=128)]
 LIST_FIELDS = ("area", "ward", "municipality", "status", "created_at", "owner_name")
@@ -227,4 +228,5 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
         return await calendar_events(start, end)
 
     register_issue_routes(router, database=database, access=access, prepare_image=prepare_image, escalations=escalations)
+    router.include_router(inventory_router(database, roster, access, PrivateRoute))
     return router

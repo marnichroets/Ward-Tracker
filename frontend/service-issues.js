@@ -1,7 +1,7 @@
 'use strict';
 window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, copy, raw, calendar}) {
   const prefix = '/issues';
-  const fixed = {bulk: 'Amathole District Municipality', eskom: 'Eskom'};
+  const fixed = {bulk: 'Amathole District Municipality', reticulation: 'Amathole District Municipality', eskom: 'Eskom'};
   const supplies = {
     water: {unknown: 'Not sure yet', bulk: 'Bulk water', reticulation: 'Local pipes / reticulation'},
     electricity: {unknown: 'Not sure yet', municipal: 'Municipal electricity', eskom: 'Eskom'},
@@ -57,7 +57,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     const registered = ctx.contacts && Object.hasOwn(ctx.contacts, issue.authority) ? ctx.contacts[issue.authority] : null;
     const guidance = {
       bulk: 'Contact Amathole District Municipality and ask for water services.',
-      reticulation: 'Confirm which water authority or official is responsible for the local pipes before reporting the fault.',
+      reticulation: 'Contact Amathole District Municipality for public reticulation. Record any confirmed local reporting arrangement when you confirm the report.',
       municipal: 'Contact the relevant municipal electricity manager, official, or faults office.',
       eskom: 'Report to Eskom via Alfred on WhatsApp. Keep the reference that Eskom gives you.',
       unknown: 'Confirm who supplies this location before reporting the fault.',
@@ -91,7 +91,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       <div class="field"><label for="sd-description">Brief fault description</label>
       <textarea name="description" id="sd-description" rows="3" maxlength="1200" required>${escape(d.description)}</textarea></div>
       <div class="field"><label for="sd-authority">Confirmed authority or responsible official</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${fixed[d.supply] ? 'readonly' : ''}></div>
-      ${d.service === 'electricity' ? `<label class="sd-check"><input type="checkbox" name="hazard" ${d.hazard ? 'checked' : ''}>Immediate electrical safety hazard</label>` : ''}
+      ${d.service === 'electricity' ? '<p>For an immediate electrical hazard, keep clear and contact the supplier’s emergency line or local emergency services immediately.</p>' : ''}
       <div class="sd-routing-live">${routing(ctx, d)}</div>
       <div class="sd-actions">${action('issue-copy-draft', 'Copy reporting message')}<button class="btn primary">Save as draft</button></div></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
@@ -171,7 +171,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       <span>${kind(row)}${row.municipality ? ` · ${escape(row.municipality)}` : ''}${ctx.leader ? ` · ${escape(row.owner_name)}` : ''}</span></span>
       ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>` : '<p class="sd-empty">No issues match this view.</p>'}</section>`,
       `${ctx.leader ? action('eskom-register', 'Eskom escalation queue', 'primary') : action('issue-home', 'Report a fault', 'primary')}
-      ${action('issue-calendar', 'Calendar', 'outline')}${action('lock', 'Lock workspace', 'link')}`);
+      ${action('inventory', 'Inventory', 'outline')}${action('issue-calendar', 'Calendar', 'outline')}${action('lock', 'Lock workspace', 'link')}`);
   }
 
   function confirmation(row) {

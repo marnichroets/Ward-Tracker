@@ -84,6 +84,7 @@
     if (ctx.issueDraft) return issues.saveDraft(ctx);
     if (ctx.issuePane === 'calendar') return openCalendar(ctx);
     if (ctx.issuePane === 'eskom') return list(ctx);
+    if (ctx.issuePane === 'inventory') return inventory.open(ctx);
     return issues.list(ctx);
   }
 
@@ -202,9 +203,11 @@
 
   const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn,
     copy: copyText, raw, calendar: openCalendar});
+  const inventory = window.createInventory({escape, action, draw, stamp, json, notify, login: signIn, raw});
 
   async function click(ctx, button) {
     const {sd, value} = button.dataset;
+    if (sd.startsWith('inventory')) return inventory.click(ctx, button);
     if (sd === 'issues' || sd.startsWith('issue-')) return issues.click(ctx, button);
     switch (sd) {
       case 'eskom-register': return requests(ctx);
@@ -231,6 +234,7 @@
 
   async function submit(ctx, form) {
     if (form.dataset.form === 'login') return logIn(ctx, form);
+    if (form.dataset.form?.startsWith('inventory-')) return inventory.submit(ctx, form);
     if (form.dataset.form?.startsWith('issue-')) return issues.formAction(ctx, form);
     if (form.elements.status.value === 'actioned' && ctx.detail.status !== 'actioned' &&
         !confirm('Confirm you have actioned this escalation externally.')) return;
@@ -260,6 +264,10 @@
   $('serviceCouncillorOpen').onclick = () => {
     show('screenServiceDelivery');
     issues.open(reset(councillor));
+  };
+  $('myInventory').onclick = () => {
+    show('screenServiceDelivery');
+    inventory.open(reset(councillor));
   };
   $('serviceCouncillorCalendar').onclick = () => {
     show('screenServiceDelivery');

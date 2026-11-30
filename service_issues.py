@@ -123,6 +123,7 @@ def checked_fields(body, actor):
     ward = body.ward or actor.get("ward", "")
     authority = {
         "bulk": "Amathole District Municipality",
+        "reticulation": body.authority or "Amathole District Municipality",
         "eskom": "Eskom",
     }.get(body.supply, body.authority)
     if body.supply == "municipal" and not authority and municipality in {"Amahlathi", "Raymond Mhlaba"}:

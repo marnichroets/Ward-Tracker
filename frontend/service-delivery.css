@@ -147,3 +147,11 @@
   .op-filters .field{flex:1 1 128px}
   .op-controls{align-items:flex-start;flex-direction:column}
 }
+#screenProvincialDemo{max-width:1120px;margin:auto;padding:16px}
+.pho-trend{width:100%;text-align:left;border-collapse:collapse}
+.pho-trend th,.pho-trend td{padding:9px;border-bottom:1px solid var(--line)}
+.pho-trend meter{width:min(75%,440px);height:20px}
+.inventory-row{border:1px solid var(--line);margin:8px 0;padding:8px;border-radius:7px}
+.inventory-row legend{font-weight:bold}
+.inventory-row input[type=number]{width:82px}
+@media(max-width:520px){.sd-heading{padding:12px 0;gap:5px}.sd-heading h1,.op-header h1{font-size:26px}.sd-panel{padding:12px}.sd-entry{margin:12px 0;padding:12px}}
