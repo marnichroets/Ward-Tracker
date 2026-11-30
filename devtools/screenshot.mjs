@@ -88,6 +88,31 @@ const operationsLeader = `const root = '#operationsCalendarMount';` + serviceHel
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
+  'pho-executive-desktop': { vp: DESKTOP, hash: '', waitFor: '#openProvincialDemo:not([hidden])',
+    actions: `
+      document.getElementById('openProvincialDemo').click();
+      const select=document.getElementById('pho-region');
+      select.value='1';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+      if(document.getElementById('pho-town').options.length!==3) throw new Error('Provincial drill-down failed');
+      return {drilldown:true};` },
+  'inventory-executive-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
+    actions: candidateSignIn + `
+      const wait = async (selector) => {
+        for(let i=0;i<60;i++){const target=document.querySelector(selector);if(target)return target;await new Promise(r=>setTimeout(r,100));}
+        throw new Error('Missing '+selector);
+      };
+      document.getElementById('myInventory').click();
+      const login=await wait('#serviceCouncillorMount [data-form=login]');
+      login.elements.code.value='local-councillor-service-demo';
+      login.requestSubmit();
+      const form=await wait('[data-form=inventory-save]');
+      form.querySelector('[data-sd=inventory-plus]').click();
+      await new Promise(r=>setTimeout(r,100));
+      form.requestSubmit();
+      for(let i=0;i<40&&!document.querySelector('.sd-message')?.textContent.includes('Inventory saved');i++)await new Promise(r=>setTimeout(r,100));
+      if(!document.querySelector('.sd-message')?.textContent.includes('Inventory saved'))throw new Error('Inventory save failed');
+      return {saved:true};` },
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;

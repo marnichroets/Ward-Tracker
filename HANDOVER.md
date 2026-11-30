@@ -14,8 +14,8 @@ There has been no merge or deployment. Development uses synthetic records.
 ## Verification and known issues
 
 - JavaScript syntax checks passed for the new inventory and PHO scripts. Python compiled the inventory module and updated router.
-- The inherited baseline at `936c70b` had 723 backend passes with five failures and 21 frontend test files passing with three failures. The failures checked superseded candidate wording in report outputs and views. Assertions were updated to follow the existing councillor terminology without weakening numeric or safety checks. All 24 frontend test files then passed. The first full backend run passed 728 tests and exposed one new stale-transfer response failure. The version check was moved before stock validation, and all nine focused accountability and inventory tests passed on rerun. The subsequent full suite output is written locally to devtools/artifacts/executive-final-pytest.txt.
-- Inventory API tests cover permissions, zero confirmation, transfer conservation, stale retries and Excel reconciliation. Inventory and PHO browser flows and persistence on real MongoDB still require verification. The provincial workspace intentionally has no production role or endpoint.
+- The inherited baseline at `936c70b` had 723 backend passes with five failures and 21 frontend test files passing with three failures. The failures checked superseded candidate wording in report outputs and views. Assertions were updated to follow the existing councillor terminology without weakening numeric or safety checks. All 24 frontend test files then passed. The first full backend run passed 728 tests and exposed one new stale-transfer response failure. The version check was moved before stock validation, and all nine focused accountability and inventory tests passed on rerun. The final full backend run passed 729 tests and 760 subtests. Output is written locally to devtools/artifacts/executive-final-pytest.txt.
+- Inventory API tests cover permissions, zero confirmation, transfer conservation, stale retries and Excel reconciliation. The PHO desktop drill-down passed in Chrome. Persistence on real MongoDB and the complete browser regression matrix still require verification. The provincial workspace intentionally has no production role or endpoint.
 - The historical inventory workbook was not supplied in this task. No quantities from it were imported. The IEC briefing and later results references differ on voting district counts, so the demo does not present an unverified map or district count.
 
 ## Remaining requirements
@@ -25,13 +25,18 @@ There has been no merge or deployment. Development uses synthetic records.
 - Wider mobile review and refined calendar layout. A councillor filter and last successful refresh timestamp are implemented.
 - Inventory PDF, optional Prepare Meeting inventory section, broader report/export visual QA, and synthetic inventory fixtures.
 - Approved provincial geography, more detailed synthetic drill-down and executive visualisations.
-- Full 360/390/430/tablet/desktop screenshot pass and sample Excel, PDF and PowerPoint exports from the revised demo.
+- Full 360/390/430/tablet/desktop screenshot pass and full visual inspection of the exports.
 
 ## Run the demo
 
 An updated local preview was started and health-checked on port 8766. From the repository, install the existing requirements, run `python devtools/local_server.py`, and open `http://127.0.0.1:8765`. Restart to reset synthetic data. Choose Ayanda Zondi and use `local-councillor-service-demo` for My Inventory or Service Delivery. Leadership uses PIN `2222` and the code `local-kevin-service-demo`. Coordinator PIN is `1111`. Provincial Head Office appears on the synthetic demo landing screen.
 
+## Local QA artifacts
+
+- Synthetic exports in devtools/artifacts: executive-inventory.xlsx, executive-meeting.pdf and executive-meeting.pptx. The workbook opens with three separate sheets. The meeting files contain eight slides/pages and the PPTX has two editable charts.
+- Screenshot scenarios are named pho-executive-desktop and inventory-executive-phone. Run them with WARD_TRACKER_LOCAL_ORIGIN set to http://127.0.0.1:8766 when using the live preview.
+- Regenerate exports after signing in. Leadership uses /api/leader/meeting-pack.pdf and /api/leader/meeting-pack.pptx. The service leadership token authorises /api/service-delivery/inventory.xlsx.
+
 ## Next implementation step
 
 Exercise the three role flows in Chrome, add synthetic inventory fixtures, and build the approval-backed contact directory. Then deliver and inspect the actual Excel, PDF and PowerPoint samples.
-
