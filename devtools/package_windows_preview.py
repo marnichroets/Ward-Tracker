@@ -45,7 +45,7 @@ for name in ["local_server.py", "synthetic_data.py", "memory_db.py"]:
     'setlocal\r\n'
     'cd /d "%~dp0"\r\n'
     'runtime\\python.exe launch_preview.py\r\n'
-    'if errorlevel 1 pause\r\n', encoding="ascii")
+    'if errorlevel 1 pause\r\n', encoding="ascii", newline="")
 (OUT / "launch_preview.py").write_text("""import os
 import pathlib
 import socket
