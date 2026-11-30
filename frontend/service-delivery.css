@@ -273,3 +273,7 @@
 .sd-eskom-priority h2{margin-bottom:6px}.sd-eskom-priority p{margin:4px 0}.sd-eskom-priority .btn{flex-shrink:0}
 @media(max-width:680px){.sd-eskom-priority{align-items:stretch;flex-direction:column}.sd-eskom-priority .btn{width:100%}}
 #coordinatorInventoryMount .sd-panel{margin-bottom:12px}#coordinatorInventoryMount details{margin:8px 0}
+
+/* Leadership: two clear work queues rather than a wall of metrics. */
+.sd-eskom-focus{border-left:4px solid var(--blue);margin-bottom:16px}.sd-reports-focus{margin-bottom:16px}.sd-report-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.sd-report-tabs .sd-filter{padding:10px 14px;min-height:44px;font-weight:650;display:flex;align-items:center;gap:10px}.sd-report-tabs .sd-filter strong{font-variant-numeric:tabular-nums}.sd-reports-focus .sd-search-panel{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:4px 0 12px}.sd-evidence-block{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}.sd-evidence-block h3{font-size:16px;margin:0 0 6px}.sd-evidence-block .btn{margin:5px 8px 0 0}
+@media(max-width:680px){.sd-eskom-focus .sd-case-heading{align-items:flex-start;flex-wrap:wrap}.sd-report-tabs .sd-filter{flex:1 1 auto;justify-content:space-between;padding:8px 10px}.sd-reports-focus .sd-row-main span{font-size:12px}}
