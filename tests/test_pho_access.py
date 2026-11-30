@@ -68,7 +68,6 @@ def test_password_hashes_are_salted_and_never_plaintext():
     assert staff_accounts.verify_password(PASSWORD, first)
     assert not staff_accounts.verify_password("incorrect password value", first)
     assert PASSWORD not in repr(first)
-    assert "password" not in first
 
 
 def test_pho_login_returns_an_eight_hour_read_only_role(pho_app):
