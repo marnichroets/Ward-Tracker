@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#153B63">
 <link rel="icon" type="image/png" href="./da-logo.png">
+<link rel="stylesheet" href="./service-delivery.css">
 <title>Ntsikana Ward Tracker</title>
 <style>
   :root{
@@ -1033,6 +1034,11 @@
     </section>
     </div>
 
+    <section class="sd-entry" aria-labelledby="serviceHomeTitle">
+      <div><h2 id="serviceHomeTitle">Service Delivery</h2><p>Find where to report a fault or request an Eskom escalation.</p></div>
+      <button type="button" class="btn outline" id="serviceCouncillorOpen">Open reporting assistant</button>
+    </section>
+
     <div class="homecampaigns">
       <div class="campaignsSection" id="campaignsSection" hidden>
         <div class="sectiontitle">Your campaigns</div>
@@ -1044,6 +1050,11 @@
     </div>
     <button type="button" class="btn link donelink" id="doneBtn">I'm done for now</button>
   </div>
+
+  <section class="screen" id="screenServiceDelivery">
+    <button type="button" class="btn link backlink" id="serviceCouncillorBack">← My weeks</button>
+    <div id="serviceCouncillorMount" class="sd-module"></div>
+  </section>
 
   <!-- 2b. One week's activities (opened from the home screen) -->
   <div class="screen" id="screenWeekList">
@@ -1555,6 +1566,7 @@
         <nav class="leader-nav" aria-label="Leadership sections">
           <button type="button" data-leader-jump="leaderDashboardView" aria-current="page">Overview</button>
           <button type="button" data-leader-jump="leaderCampaignSection">Campaigns</button>
+          <button type="button" id="leaderNavService">Service Delivery</button>
           <button type="button" id="leaderNavReports">Reports</button>
           <button type="button" class="leader-nav-cta" id="leaderNavMeeting">Prepare Meeting</button>
         </nav>
@@ -1753,6 +1765,7 @@
       </section>
     </div>
 
+    <section id="leaderServiceView" class="sd-module" hidden></section>
     <div id="leaderMeetingView" hidden>
       <div class="leader-detailhead">
         <div class="leader-detail-title">
@@ -4498,6 +4511,7 @@ async function loadLeadership(){
   $('leaderCampaignDetailView').hidden = true;
   $('leaderReportsView').hidden = true;
   $('leaderMeetingView').hidden = true;
+  if($('leaderServiceView')) $('leaderServiceView').hidden = true;
   showLeaderChrome(true);
   // Refetch keeps the frame: the previous render stays (dimmed) until the
   // new data arrives, so the layout never jumps between weeks/filters.
@@ -4557,6 +4571,7 @@ function leaderDetailBack(){
   $('leaderCampaignDetailView').hidden = true;
   $('leaderReportsView').hidden = true;
   $('leaderMeetingView').hidden = true;
+  if($('leaderServiceView')) $('leaderServiceView').hidden = true;
   showLeaderChrome(true);
 }
 // Read-only for Coordinator Leader — no edit/delete affordance here.
@@ -4710,6 +4725,7 @@ function openLeaderReports(){
   $('leaderCampaignDetailView').hidden = true;
   $('leaderReportsView').hidden = false;
   $('leaderMeetingView').hidden = true;
+  if($('leaderServiceView')) $('leaderServiceView').hidden = true;
   showLeaderChrome(false);
   setLeaderReportsStatus(true, '');
   populateLeaderReportsControls();
@@ -4960,6 +4976,7 @@ function openLeaderMeeting(){
   $('leaderCampaignDetailView').hidden = true;
   $('leaderReportsView').hidden = true;
   $('leaderMeetingView').hidden = false;
+  if($('leaderServiceView')) $('leaderServiceView').hidden = true;
   showLeaderChrome(false);
   const select = $('meetingWeek');
   const keys = reportingWeekOptions();
@@ -5013,7 +5030,8 @@ function renderMeetingPreview(pack){
     `<div class="mp-prep">Prepared ${escapeHtml(pack.generated_label)} from Ward Tracker records · ${escapeHtml(pack.scope)}</div></article>`);
   slides.push(mpSlide(pack, 2, 'Executive summary', p.label,
     `<div class="mp-tiles">${pack.tiles.map(t=>`<div class="mp-tile"><span>${escapeHtml(t.label)}</span><b>${escapeHtml(t.value)}</b><i>${escapeHtml(t.note)}</i></div>`).join('')}</div>` +
-    `<ul class="mp-list">${pack.summary.slice(0, 4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>`));
+    `<ul class="mp-list">${pack.summary.slice(0, 4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>` +
+    (pack.service_delivery ? `<p class="sd-meeting-summary">Eskom escalation requests · ${pack.service_delivery.total} submitted · ${pack.service_delivery.new} new · ${pack.service_delivery.actioned} actioned · ${pack.service_delivery.outstanding} outstanding · ${pack.service_delivery.resolved} resolved</p>` : '')));
   const inPeriod = pack.trend.filter(w=>w.in_period).length;
   slides.push(mpSlide(pack, 3, 'Activity trend', `${pack.trend.length} Monday–Sunday weeks · the last ${plural(inPeriod, 'week is', 'weeks are')} the reporting period`,
     `<div class="mp-cols"><div>${pack.trend.some(w=>w.total) ? mpBars(pack.trend, [['completed', 'Completed activities', '#2568AE'], ['planned', 'Planned (future date)', PLANNED]]) : mpEmpty('No activities recorded in these weeks.')}</div>` +
@@ -6204,10 +6222,10 @@ async function renderRosterList(){
   }
   let html='';
   roster.forEach(p=>{
-    html += `<div class="rrow"><div><div class="rname">${escapeHtml(councillorDisplayName(p.name))}</div><div class="rward">${escapeHtml(p.ward)}</div></div><button data-id="${escapeHtml(p.id)}">Remove</button></div>`;
+    html += `<div class="rrow"><div><div class="rname">${escapeHtml(councillorDisplayName(p.name))}</div><div class="rward">${escapeHtml(p.ward)}</div></div><div class="sd-roster-actions">${p.active === false ? '' : `<button type="button" data-sd-credential="${escapeHtml(p.id)}">Issue service code</button>`}<button type="button" data-id="${escapeHtml(p.id)}">Remove</button></div></div>`;
   });
   $('rosterList').innerHTML = html;
-  document.querySelectorAll('#rosterList button').forEach(b=>{
+  document.querySelectorAll('#rosterList button[data-id]').forEach(b=>{
     b.onclick = async ()=>{
       try{ await api(`/api/admin/roster/${b.dataset.id}`, {method:'DELETE', headers: adminHeaders()}); }catch(e){}
       await renderRosterList();
@@ -6542,5 +6560,7 @@ async function loadAdmin(){
   }
 }
 </script>
+<script src="./service-delivery-wizard.js"></script>
+<script src="./service-delivery.js"></script>
 </body>
 </html>

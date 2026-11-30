@@ -27,6 +27,7 @@ const DESKTOP = { width: 1440, height: 900, mobile: false, scale: 1 };
 const LAPTOP = { width: 1024, height: 768, mobile: false, scale: 1 };
 const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };
 const SMALL_PHONE = { width: 360, height: 740, mobile: true, scale: 2 };
+const TABLET = { width: 768, height: 1024, mobile: true, scale: 1 };
 
 const leaderLogin = `
   const r = await fetch('/api/leader/login', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({pin:'2222'})});
@@ -45,9 +46,138 @@ const candidateSignIn = `
   document.getElementById('whoContinue').click();
   await new Promise(r=>setTimeout(r,1500));`;
 
+const serviceHelpers = `
+  const pause = () => new Promise(resolve => setTimeout(resolve, 80));
+  const waitFor = async (selector) => {
+    for (let i = 0; i < 60; i++) {
+      const element = document.querySelector(selector);
+      if (element) return element;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('Missing escalation UI: ' + selector + ' / ' + document.querySelector('.sd-message')?.textContent);
+  };
+  const click = async (action, value) => {
+    const button = await waitFor(root + ' [data-sd="' + action + '"]' + (value ? '[data-value="' + value + '"]' : ''));
+    button.click();
+    await pause();
+  };
+  const answer = async (value) => {
+    const input = await waitFor(root + ' [data-form="answer"] [name="answer"]');
+    input.value = value;
+    input.form.requestSubmit();
+    await pause();
+  };
+  const unlock = async (code) => {
+    const form = await waitFor(root + ' [data-form="login"]');
+    form.elements.code.value = code;
+    form.requestSubmit();
+  };
+  const expect = async (selector, fragment) => {
+    const el = await waitFor(root + ' ' + selector);
+    if (!el.textContent.includes(fragment)) throw new Error('Expected ' + fragment + ' but saw ' + el.textContent);
+  };`;
+const serviceLeader = `const root = '#leaderServiceView';` + serviceHelpers + `
+  document.getElementById('leaderNavService').click();
+  await unlock('local-kevin-service-demo');
+  await waitFor(root + ' .sd-case-list');`;
+const serviceCouncillor = candidateSignIn + `const root = '#serviceCouncillorMount';` + serviceHelpers + `
+  document.getElementById('serviceCouncillorOpen').click();
+  await waitFor(root + ' [data-value="water"]');`;
+
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
+  'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: serviceLeader + `
+      const count = document.querySelectorAll(root + ' .sd-row').length;
+      const metrics = document.querySelectorAll(root + ' .sd-kpis > *').length;
+      if (count < 8 || metrics !== 4) throw new Error('Unexpected Eskom register totals');
+      await expect('.sd-kpis', 'Outstanding escalations');
+      return {count, metrics};` },
+  'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: serviceLeader + `
+      await click('filter', 'new');
+      (await waitFor(root + ' .sd-row')).click();
+      const summary = await waitFor(root + ' .sd-copy');
+      if (!summary.value.includes('DEMO-REF-100') || !summary.value.includes('Customer meter number')) throw new Error('Incomplete summary');
+      const form = await waitFor(root + ' [data-form="status"]');
+      form.elements.status.value = 'actioned';
+      form.requestSubmit();
+      for (let i = 0; i < 50 && document.querySelector(root + ' .sd-badge')?.textContent !== 'Actioned'; i++) await pause();
+      await expect('.sd-badge', 'Actioned');
+      return {summaryReady: true, updatedStatus: 'actioned'};` },
+  'service-meeting-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: `const root = '#leaderMeetingView';` + serviceHelpers + `
+      document.getElementById('leaderNavMeeting').click();
+      const summary = await waitFor('#meetingPreview .sd-meeting-summary');
+      const slides = document.querySelectorAll('#meetingPreview .mp-slide').length;
+      if (slides !== 8 || !summary.textContent.includes('Eskom escalation requests')) throw new Error('Missing Eskom meeting summary');
+      return {summary: summary.textContent.trim(), slides};` },
+  'service-submit-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
+    actions: serviceCouncillor + `
+      const original = (hours) => new Date(Date.now() - hours * 3600000 + 7200000).toISOString().slice(0, 16);
+      await click('choose', 'electricity');
+      await click('choose', 'no');
+      await click('choose', 'eskom');
+      await expect('.sd-question', '0860 037 566');
+      await click('choose', 'no');
+      await expect('.sd-guidance', 'Report the fault to Eskom first');
+      await click('back');
+      await click('choose', 'yes');
+      await click('choose', 'no');
+      await expect('.sd-guidance', 'The fault is resolved');
+      await click('back');
+      await click('choose', 'yes');
+      await answer(original(10));
+      await expect('.sd-guidance', 'The 72-hour window is still running');
+      if (document.querySelector(root + ' [data-sd="send"]')) throw new Error('Early escalation was offered');
+      await click('back');
+      await answer(original(96));
+      await answer('DEMO-SUBMIT-2026');
+      await answer('90000000001');
+      await answer('Synthetic Mobile Check');
+      await answer('Ward 7');
+      await answer('Amahlathi');
+      await answer('Supply interrupted at the community hall on Example Road.');
+      await click('review-edit', 'area');
+      await answer('Synthetic Mobile Follow-up');
+      await click('send');
+      await unlock('local-councillor-service-demo');
+      await waitFor(root + ' [data-sd="send"]');
+      await click('send');
+      await expect('.sd-message', 'Escalation request sent to Kevin.');
+      await expect('h1', 'Synthetic Mobile Follow-up');
+      return {firstReportGuidance: true, resolvedFaultStopped: true, waitingPeriod: true, escalationSubmitted: true, correctedDuringReview: true};` },
+  'service-assistant-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
+    actions: serviceCouncillor + `
+      await click('choose', 'water');
+      await click('choose', 'bulk');
+      await expect('.sd-guidance', 'Amathole District Municipality');
+      await click('back');
+      await click('choose', 'water_unknown');
+      await expect('.sd-guidance', 'Confirm the water supply first');
+      await click('back');
+      await click('choose', 'reticulation');
+      await click('choose', 'no');
+      await expect('.sd-guidance', 'Confirm the responsible authority');
+      await click('back');
+      await click('choose', 'yes');
+      await answer('Synthetic water duty officer');
+      await expect('.sd-guidance', 'Synthetic water duty officer');
+      await click('start');
+      await click('choose', 'electricity');
+      await click('choose', 'yes');
+      await expect('.sd-danger', 'Report the immediate hazard now');
+      await click('back');
+      await click('choose', 'no');
+      await click('choose', 'electricity_unknown');
+      await expect('.sd-guidance', 'Confirm the electricity supplier');
+      await click('back');
+      await click('choose', 'municipal');
+      await expect('.sd-guidance', 'Contact the municipal electricity official');
+      if (performance.getEntriesByType('resource').some(entry => entry.name.includes('/api/service-delivery/')))
+        throw new Error('External guidance should not call the escalation API');
+      return {bulk: true, waterUnknown: true, reticulationConfirmation: true, electricityUnknown: true, municipal: true, immediateHazard: true, noEscalationApiCalls: true};` },
   'leader-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-laptop': { vp: LAPTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },

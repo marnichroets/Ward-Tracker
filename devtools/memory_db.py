@@ -11,6 +11,7 @@ import copy
 from types import SimpleNamespace
 
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 _MISSING = object()
 
@@ -36,6 +37,12 @@ def _value_matches(value, condition):
                     return False
             elif op == "$ne":
                 if value == arg:
+                    return False
+            elif op == "$gte":
+                if value is _MISSING or value < arg:
+                    return False
+            elif op == "$lt":
+                if value is _MISSING or value >= arg:
                     return False
             else:
                 raise NotImplementedError(f"memory_db: unsupported operator {op}")
@@ -127,9 +134,22 @@ class MemoryCollection:
     async def insert_one(self, doc):
         stored = copy.deepcopy(doc)
         stored.setdefault("_id", ObjectId())
+        if any(existing["_id"] == stored["_id"] for existing in self.docs):
+            raise DuplicateKeyError("Duplicate _id")
         doc["_id"] = stored["_id"]
         self.docs.append(stored)
         return SimpleNamespace(inserted_id=stored["_id"])
+
+    async def update_one(self, query, update, upsert=False):
+        for doc in self.docs:
+            if matches(doc, query):
+                _apply_update(doc, update)
+                return SimpleNamespace(matched_count=1)
+        if upsert:
+            doc = copy.deepcopy(query)
+            _apply_update(doc, update)
+            await self.insert_one(doc)
+        return SimpleNamespace(matched_count=0)
 
     async def find_one_and_update(self, query, update, return_document=False, **kwargs):
         for doc in self.docs:

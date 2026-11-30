@@ -95,6 +95,8 @@ import pdf_page_preview
 import people_directory
 import pdf_reports
 import activity_calendar
+import service_delivery
+from service_delivery_api import router_for as service_delivery_router
 
 
 # Atlas on this host rejects TLS 1.3 (TLSV1_ALERT_INTERNAL_ERROR); cap at TLS 1.2.
@@ -192,6 +194,9 @@ async def ensure_indexes():
     await campaigns_col.create_index([("start_date", 1), ("end_date", 1)])
     await campaigns_col.create_index([("submission_status", 1), ("campaign_manager_capture_status", 1)])
     await campaigns_col.create_index("official_review_required")
+    if service_delivery.enabled():
+        await db[service_delivery.COLLECTION].create_index([("owner_id", 1), ("created_at", -1)])
+        await db[service_delivery.COLLECTION].create_index("created_at")
 
 
 # ---------- Helpers ----------
@@ -1175,6 +1180,19 @@ async def require_admin_or_leader(authorization: Optional[str] = Header(None)):
     return True
 
 
+app.include_router(service_delivery_router(
+    database=lambda: db, roster=lambda: roster_col, require_admin=require_admin,
+    require_leader=require_leader, decode=decode_bearer_token, issue=make_role_token,
+))
+
+
+async def add_service_report(report: dict, **filters) -> None:
+    if service_delivery.enabled():
+        summary = await service_delivery.report_summary(db[service_delivery.COLLECTION], report["period"], **filters)
+        if summary:
+            report["service_delivery"] = summary
+
+
 # ---------- Schemas ----------
 class LoginRequest(BaseModel):
     pin: str
@@ -2078,6 +2096,9 @@ async def leader_export_xlsx(
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    await add_service_report(dashboard, **{
+        field: dashboard["filters"].get(field) for field in ("ward", "person_id", "municipality")
+    })
     xlsx_bytes = leadership_reporting.leadership_workbook_bytes(entries, roster, campaigns, dashboard)
     filename = report_filename(dashboard["period"], municipality, "xlsx")
     return StreamingResponse(
@@ -2107,6 +2128,7 @@ async def leader_weekly_report_pdf(
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    await add_service_report(dashboard, municipality=municipality)
     pdf_bytes = pdf_reports.weekly_report_pdf_bytes(dashboard, municipality or "All municipalities")
     filename = report_filename(dashboard["period"], municipality, "pdf")
     return StreamingResponse(
@@ -2175,9 +2197,11 @@ async def leader_trend_report_pdf(
 async def leader_meeting_pack_data(date_from: Optional[str], date_to: Optional[str]) -> dict:
     entries, roster, campaigns = await leadership_dataset()
     try:
-        return meeting_pack.build_meeting_pack(entries, roster, campaigns, date_from, date_to)
+        pack = meeting_pack.build_meeting_pack(entries, roster, campaigns, date_from, date_to)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+    await add_service_report(pack)
+    return pack
 
 
 @app.get("/api/leader/meeting-pack")
@@ -3053,6 +3077,14 @@ async def admin_export_xlsx(week_key: Optional[str] = None, _: bool = Depends(re
     ws.add_chart(chart, f"{get_column_letter(chart_col)}{placement['summary_top_row']}")
 
     await add_weekly_overview_sheet(wb, this_week_key)
+    if service_delivery.enabled():
+        start = activity_date_for_day_date(this_week_key, "mon")
+        end = activity_date_for_day_date(this_week_key, "sun")
+        summary = await service_delivery.report_summary(
+            db[service_delivery.COLLECTION], {"start_date": start.isoformat(), "end_date": end.isoformat()},
+        )
+        if summary:
+            leadership_reporting.add_service_delivery_sheet(wb, summary)
 
     buf = io.BytesIO()
     wb.save(buf)

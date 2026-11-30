@@ -2359,7 +2359,15 @@ def leadership_workbook_bytes(
     # Sheets below are appended after the original five (whose layout is
     # unchanged) and only lay out sections the dashboard already computed.
     add_leadership_overview_sheets(wb, dashboard)
+    if summary := dashboard.get("service_delivery"):
+        add_service_delivery_sheet(wb, summary)
 
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def add_service_delivery_sheet(wb, summary: dict) -> None:
+    from service_delivery import report_rows
+
+    append_rows(wb.create_sheet("Eskom Escalations"), ["Requests submitted in this period", "Value"], report_rows(summary))

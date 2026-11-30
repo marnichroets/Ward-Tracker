@@ -37,6 +37,7 @@ from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.charts.legends import Legend
 
 from leadership_reporting import activity_mix_with_other, maybe_date
+from service_delivery import report_rows as service_report_rows
 from week_dates import FULL_MONTHS, MONTHS, sast_today
 
 # Same palette used throughout the Excel workbooks (leadership_reporting.py)
@@ -354,6 +355,10 @@ def weekly_report_pdf_bytes(dashboard: dict, scope_label: str, generated_on: Opt
         flow.append(Paragraph("No councillors have logged an activity for this selection yet.", BODY_STYLE))
 
     flow.extend(_overview_flowables(dashboard, generated_on))
+    if summary := dashboard.get("service_delivery"):
+        flow.extend(_section("Eskom Escalations"))
+        flow.append(Paragraph("Requests submitted in the reporting period, grouped by current status.", BODY_STYLE))
+        flow.append(_summary_table(service_report_rows(summary)))
 
     flow.append(Paragraph(
         "This report is generated directly from the Ward Tracker Leadership Dashboard.", FOOTER_STYLE,

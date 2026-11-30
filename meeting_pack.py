@@ -437,6 +437,15 @@ def _slide_summary(w, p):
         w.rect(MARGIN, y + 0.1, 0.1, 0.1, GOLD)
         w.text(MARGIN + 0.3, y, CONTENT_W - 0.35, 0.3 * len(lines) + 0.05, "\n".join(lines), 16, INK)
         y += 0.3 * len(lines) + 0.14
+    if service := p.get("service_delivery"):
+        message = service_summary_line(service)
+        w.rect(MARGIN, 6.68, CONTENT_W, 0.33, PAPER, line=LINE)
+        w.text(MARGIN + 0.12, 6.72, CONTENT_W - 0.24, 0.24, message, 12, NAVY, bold=True)
+
+
+def service_summary_line(service: dict) -> str:
+    return (f"Eskom escalation requests · {service['total']} submitted · {service['new']} new · "
+            f"{service['actioned']} actioned · {service['outstanding']} outstanding · {service['resolved']} resolved")
 
 
 def _slide_trend(w, p):

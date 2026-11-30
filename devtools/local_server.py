@@ -19,8 +19,10 @@ Isolation guarantees (each one independent of the others):
 Local sign-in PINs (synthetic environment only): coordinator 1111, leader 2222.
 """
 import os
+import hashlib
 import secrets
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,6 +30,9 @@ FRONTEND = ROOT / "frontend"
 HOST, PORT = "127.0.0.1", int(os.environ.get("WARD_TRACKER_LOCAL_PORT", "8765"))
 ORIGIN = f"http://{HOST}:{PORT}"
 ADMIN_PIN, LEADER_PIN = "1111", "2222"
+SERVICE_COUNCILLOR_CODE = "local-councillor-service-demo"
+SERVICE_LEADER_CODE = "local-kevin-service-demo"
+SERVICE_PROVISIONER_CODE = "local-provisioner-service-demo"
 
 # (1) Override — never setdefault — so a real MONGO_URI/PIN in the shell
 # environment can never be picked up by this process.
@@ -36,6 +41,8 @@ os.environ["DB_NAME"] = "ward_tracker_local_synthetic"
 os.environ["ADMIN_PIN"] = ADMIN_PIN
 os.environ["COORDINATOR_LEADER_PIN"] = LEADER_PIN
 os.environ["JWT_SECRET"] = secrets.token_hex(32)
+os.environ["SERVICE_DELIVERY_LEADER_CODE_SHA256"] = hashlib.sha256(SERVICE_LEADER_CODE.encode()).hexdigest()
+os.environ["SERVICE_DELIVERY_PROVISIONER_CODE_SHA256"] = hashlib.sha256(SERVICE_PROVISIONER_CODE.encode()).hexdigest()
 os.environ["FRONTEND_ORIGIN"] = ORIGIN
 for leaked in ("LEADER_PIN", "LEADER_PIN_HASH", "COORDINATOR_LEADER_PIN_HASH"):
     os.environ.pop(leaked, None)
@@ -48,6 +55,7 @@ from fastapi.responses import HTMLResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from memory_db import MemoryCollection, MemoryDatabase, NoPhotoBucket  # noqa: E402
 import synthetic_data  # noqa: E402
+import service_delivery as service  # noqa: E402
 
 LOCAL_CONFIG = (
     '<script>window.WARD_TRACKER_CONFIG = {apiBase: "", environment: "local-synthetic", '
@@ -70,7 +78,46 @@ def install_memory_store():
     main.campaigns_col = MemoryCollection(data["campaigns"])
     main.activity_audit_col = MemoryCollection()
     main.evidence_bucket = NoPhotoBucket()
+    install_eskom_escalations(main.roster_col.docs)
     return data
+
+
+def install_eskom_escalations(roster):
+    from bson import ObjectId
+
+    councillor = next(p for p in roster if p["name_slug"] == "ayanda-zondi")
+    main.db["service_councillor_credentials"].docs.append({
+        "_id": councillor["_id"], "version": "local-v1",
+        "digest": hashlib.sha256(SERVICE_COUNCILLOR_CODE.encode()).hexdigest(),
+    })
+    now = service.now_utc()
+    examples = [
+        ("Hillview Extension", 1, "new"),
+        ("Cedar Park", 2, "new"),
+        ("West Ridge", 3, "actioned"),
+        ("Station Quarter", 4, "resolved"),
+        ("Palm Grove", 6, "actioned"),
+        ("Willow Crossing", 8, "resolved"),
+        ("Oakview", 11, "resolved"),
+        ("Springvale", 14, "new"),
+    ]
+    for i, (area, age, status) in enumerate(examples):
+        created = now - timedelta(days=age)
+        original = created - timedelta(days=4)
+        person = councillor if i < 3 else roster[i]
+        row = service.EscalationInput(
+            reported_at=original, reference=f"DEMO-REF-{i + 100}", meter=f"90000000{i + 100}",
+            area=area, ward=f"Ward {3 + i}", municipality="Amahlathi" if i % 2 == 0 else "Raymond Mhlaba",
+            description="Supply is still interrupted at the community hall and neighbouring properties on Example Road.",
+            whatsapp_confirmed=True, unresolved=True, immediate_hazard=False,
+        )
+        main.db[service.COLLECTION].docs.append({
+            **service.escalation_fields(row, created), "_id": ObjectId(),
+            "owner_id": person["_id"], "owner_slug": person["name_slug"], "owner_name": person["name"],
+            "created_at": service.iso(created), "status": status, "version": 1,
+            "updated_at": service.iso(created + timedelta(hours=4)) if status != "new" else None,
+            "updated_by": "Kevin" if status != "new" else None,
+        })
 
 
 def serve_index():
