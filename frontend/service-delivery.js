@@ -288,6 +288,10 @@
     root.addEventListener('click', (event) => {
       const button = event.target.closest('[data-sd]');
       const ctx = contexts.get(root);
+      if (button && ['inventory-plus', 'inventory-minus'].includes(button.dataset.sd)) {
+        if (!ctx.busy) inventory.adjustQuantity(button);
+        return;
+      }
       if (button) run(ctx, button, () => click(ctx, button));
     });
     root.addEventListener('submit', (event) => {

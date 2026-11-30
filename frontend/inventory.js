@@ -40,7 +40,11 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
     const read=k=>scope.querySelector(`[name="${k}"]`).value;
     return {category,quantity:Number(read('quantity')),condition:read('condition'),description:read('description'),branding:read('branding'),accessories:read('accessories')};
   }
-  return {open,async click(ctx,b){
+  function adjustQuantity(button) {
+    const input = button.closest('fieldset').querySelector('[name="quantity"]');
+    input.value = Math.max(0, Math.min(10000, Number(input.value) + (button.dataset.sd === 'inventory-plus' ? 1 : -1)));
+  }
+  return {open, adjustQuantity, async click(ctx,b){
     const tag=b.dataset.sd;
     if(tag==='inventory')return open(ctx);
     if(tag==='inventory-edit')return editHolder(ctx,b.dataset.value);
@@ -52,8 +56,6 @@ window.createInventory = function ({json, draw, action, escape, notify, login, s
     if(tag==='inventory-request'){
       await json(ctx,`/inventory/holders/${encodeURIComponent(b.dataset.value)}/request`,'POST',{version:ctx.inventory.version});await open(ctx);return notify(ctx,'Confirmation requested.');
     }
-    const input=b.closest('fieldset').querySelector('[name="quantity"]');
-    input.value=Math.max(0,Math.min(10000,Number(input.value)+(tag==='inventory-plus'?1:-1)));
   },async submit(ctx,form){
     const version=ctx.inventory.version;
     if(form.dataset.form==='inventory-save'){

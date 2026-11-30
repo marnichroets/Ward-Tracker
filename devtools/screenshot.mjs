@@ -109,11 +109,25 @@ export const SCENARIOS = {
       // The edit click is handled by an async delegated action. Let its busy
       // guard release before submitting the newly rendered form.
       await pause();
+      let writes=0;
+      const originalFetch=window.fetch.bind(window);
+      window.fetch=(url,options)=>{
+        if(String(url).includes('/inventory/holders/') && options?.method==='PUT') writes++;
+        return originalFetch(url,options);
+      };
+      const expected=Number(form.querySelector('[name="quantity"]').value)+1;
       form.querySelector('[data-sd=inventory-plus]').click();
+      form.requestSubmit();
       form.requestSubmit();
       for(let i=0;i<60&&!document.querySelector(root+' .sd-message')?.textContent.includes('Inventory saved');i++)await pause();
       await expect('.sd-message','Inventory saved');
-      return {saved:true};` },
+      if(writes!==1) throw new Error('Expected one inventory write; saw '+writes);
+      const refreshed=await waitFor(root+' [data-sd="inventory-edit"]');
+      refreshed.closest('details').open=true;
+      refreshed.click();
+      const savedForm=await waitFor(root+' [data-form="inventory-save"]');
+      if(Number(savedForm.querySelector('[name="quantity"]').value)!==expected) throw new Error('Saved quantity was not retained');
+      return {saved:true,writes,quantity:expected};` },
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;
