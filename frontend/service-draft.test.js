@@ -17,10 +17,20 @@ assert.ok(authorityLocked(next));
 next=model(next,{...fields,supply:'unknown',authority:'Eskom'});
 assert.equal(next.authority,'');
 assert.ok(!authorityLocked(next));
-assert.equal(model(draft,{...fields,hazard:'on'}).hazard,true);
+assert.equal(model(draft,fields).hazard,false);
 assert.equal(model({...draft,hazard:true},fields).hazard,false);
 assert.equal(model({...draft,service:'water'},{...fields,hazard:'on'}).hazard,false);
 console.log('Service draft routing and field preservation passed');
+const renderedElectricity = [];
+const electricityUi = window.createServiceIssues({escape:v=>String(v??''),action:(name,label)=>`<button data-action="${name}">${label}</button>`,draw:(ctx,title,subtitle,html)=>renderedElectricity.push({title,subtitle,html})});
+electricityUi.draftForm({issueDraft:{service:'electricity',supply:'unknown',authority:'',hazard:false,municipality:'Raymond Mhlaba',area:'Village',description:'Power is off'}});
+const electricityMarkup = renderedElectricity.at(-1).html;
+assert.ok(electricityMarkup.includes('Power outage or electricity supply problem'));
+assert.ok(!electricityMarkup.includes('Immediate electrical danger'));
+assert.ok(!electricityMarkup.includes('exposed live wires'));
+assert.ok(!electricityMarkup.includes('Keep clear and report immediately'));
+assert.ok(!electricityMarkup.includes('name="hazard"'));
+
 
 const {routing}=window.createServiceIssues({escape:v=>String(v??'')});
 for(const [issue,expected] of [
