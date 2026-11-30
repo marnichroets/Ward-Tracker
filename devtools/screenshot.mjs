@@ -173,7 +173,7 @@ export const SCENARIOS = {
       await waitFor(root + ' [data-form="issue-followup"]');
       await expect('.sd-badge', 'Outstanding');
       await expect('.sd-details', 'No reference provided');
-      const follow = await waitFor(root + ' [data-form="issue-followup"]');
+      const follow = await waitFor(root + ' details [data-form="issue-followup"]');
       follow.closest('details').open = true;
       set(follow, 'note', 'Check with the authority tomorrow.');
       set(follow, 'next', localDateTime(24));
