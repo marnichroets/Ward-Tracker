@@ -341,7 +341,7 @@ function reviewContact(ctx, row) {
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
         <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false" value="${escape(row.meter || '')}"></div>
         <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Submit to Kevin’s escalation queue</button></form>
-        <p class="sd-safety-note">This adds the request to Kevin’s Ward Tracker queue for review. It does not send him a WhatsApp or email notification.</p>`}</section>`;
+        <p class="sd-safety-note">This adds the request to Kevin’s Ward Tracker queue for review. Kevin must open Ward Tracker to see it; no WhatsApp or email notification is sent.</p>`}</section>`;
   }
 
   function issueDetail(ctx, notice) {
