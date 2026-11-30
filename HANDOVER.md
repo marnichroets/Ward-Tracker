@@ -60,3 +60,5 @@ Contact information appears before fault details; known ward/municipality collap
 ### Stage 4: Provincial executive demo
 
 Reopened Eastern_Cape_DA_2026_Constituency_Mapping_RESEARCH.xlsx. Its VD Allocation sheet contains 4,979 unique VDs, 33 unique municipalities and 18 constituency groups; original IEC audit and PHO approval are outstanding. Embedded only aggregate geographic counts, no election results or real staff/activity data. Replaced placeholder meters with a native SVG stacked trend, category mix, consistent KPI calculations, period and geographic filters and drill-down. Added reconciliation tests and phone browser scenario. Applied Apple-design guidance (direct response, visual hierarchy, reduced motion); no new library or paid API. This remains an isolated synthetic demonstration and is not an approved provincial deployment. Full visual and integration QA remains required.
+
+Synthetic participation now deliberately varies between groups and periods so the comparison demonstrates useful reporting follow-up. Phone chart has its own compact SVG dimensions. Neither change uses real performance records.

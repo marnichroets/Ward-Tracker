@@ -284,7 +284,11 @@
     const people = Array.from({length: 4 + seed(i*41+j*3)%11},(_,p) => {
       const id = i*1000+j*100+p;
       const activities = Array.from({length:8},(_,week) => {
-        const n = seed(id*17+week*11)%5;
+        // Deliberately simulate differing reporting participation, including
+        // people who reported earlier but not in the current four-week window.
+        const participation = 65 + seed(i*83+j*17)%29;
+        const active = seed(id*53+211)%100 < participation || (week<4 && seed(id*71+19)%3===0);
+        const n = active ? seed(id*17+week*11)%5 : 0;
         return Array.from({length:n},(_,k)=>({week,type:seed(id*23+week*7+k*3)%3,
           planned:week===7 && (seed(id*13+k)%4===0)}));
       }).flat();
@@ -318,12 +322,12 @@
   let region='',municipality='',weeks=4;
   const sum=a=>a.reduce((x,y)=>x+y,0);
   const weekLabel=i=>'W'+(9-weeks+i);
-  function trendChart(data){
-    const w=640,h=260,l=46,r=14,t=22,b=34,ph=h-t-b,pw=w-l-r;
+  function trendChart(data, compact=false){
+    const w=compact?340:640,h=compact?228:260,l=compact?39:46,r=12,t=22,b=34,ph=h-t-b,pw=w-l-r;
     const max=Math.max(1,...data.map(sum));
     const step=Math.max(1,Math.ceil(max/4/Math.pow(10,Math.floor(Math.log10(max/4||1))))*Math.pow(10,Math.floor(Math.log10(max/4||1))));
     const axis=Math.max(4,step*4), y=n=>t+ph-ph*n/axis,slot=pw/data.length,bw=Math.min(45,slot*.57);
-    let svg='<svg class="pho-chart" viewBox="0 0 640 260" role="img" aria-label="Completed activities by reporting week; '+esc(data.map((v,i)=>weekLabel(i)+': '+sum(v)).join(', '))+'">';
+    let svg='<svg class="pho-chart '+(compact?'pho-chart-small':'pho-chart-wide')+'" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Completed activities by reporting week; '+esc(data.map((v,i)=>weekLabel(i)+': '+sum(v)).join(', '))+'">';
     for(let i=0;i<=4;i++){const v=axis*i/4,yy=y(v);svg+='<line x1="'+l+'" y1="'+yy+'" x2="'+(w-r)+'" y2="'+yy+'" stroke="#e1e7ed"/><text x="'+(l-8)+'" y="'+(yy+4)+'" text-anchor="end" class="pho-axis">'+fmt(v)+'</text>';}
     data.forEach((series,i)=>{
       let base=0;const x=l+slot*(i+.5);
@@ -351,7 +355,7 @@
       card('Awaiting activity reports',fmt(a.people-a.reporting),'No completed activity in period')+
       card('Planned activities',fmt(a.planned),'Recorded as planned')+'</div>'+
       '<div class="pho-analysis"><section class="pho-panel"><header><div><h2>Activity trend</h2><p>Completed activities by category and week</p></div><strong>'+fmt(a.completed)+'</strong></header>'+
-      '<div class="pho-legend">'+types.map((t,i)=>'<span><i style="background:'+colors[i]+'"></i>'+t+'</span>').join('')+'</div>'+trendChart(a.trend)+
+      '<div class="pho-legend">'+types.map((t,i)=>'<span><i style="background:'+colors[i]+'"></i>'+t+'</span>').join('')+'</div>'+trendChart(a.trend)+trendChart(a.trend,true)+
       '<details class="pho-data"><summary>View chart data</summary><table><thead><tr><th>Week</th>'+types.map(t=>'<th>'+t+'</th>').join('')+'<th>Total</th></tr></thead><tbody>'+a.trend.map((v,i)=>'<tr><th>'+weekLabel(i)+'</th>'+v.map(n=>'<td>'+n+'</td>').join('')+'<td>'+sum(v)+'</td></tr>').join('')+'</tbody></table></details></section>'+
       '<section class="pho-panel"><header><div><h2>Activity mix</h2><p>Composition of completed activities</p></div></header><div class="pho-segments" role="img" aria-label="'+esc(types.map((t,i)=>t+': '+a.types[i]).join(', '))+'">'+a.types.map((n,i)=>'<span style="width:'+(a.completed?n*100/a.completed:0)+'%;background:'+colors[i]+'"></span>').join('')+'</div>'+
       '<div class="pho-mix">'+types.map((t,i)=>'<div><span><i style="background:'+colors[i]+'"></i>'+t+'</span><strong>'+fmt(a.types[i])+'</strong><small>'+(a.completed?Math.round(a.types[i]*100/a.completed):0)+'%</small></div>').join('')+'</div>'+

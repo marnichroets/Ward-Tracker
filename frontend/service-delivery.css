@@ -218,3 +218,6 @@
 @media(max-width:800px){.pho-analysis{grid-template-columns:1fr}.pho-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.pho-metric:nth-child(3){border-left:0}.pho-metric:nth-child(n+3){border-top:1px solid #e2e8ee}}
 @media(max-width:540px){#screenProvincialDemo{padding:10px 12px 25px}.pho-brand{margin-bottom:12px}.pho-filters{grid-template-columns:1fr;gap:8px}.pho-header p{font-size:14px}.pho-metric{padding:12px}.pho-panel{padding:13px}.pho-coverage-head,.pho-coverage-row{grid-template-columns:minmax(0,1fr) 108px 55px;gap:6px}.pho-coverage-stat{grid-template-columns:1fr auto;gap:4px}.pho-coverage-stat .pho-track{grid-column:1/-1;grid-row:2;height:5px}.pho-coverage-row{font-size:13px}.pho-coverage-head{font-size:11px}.pho-axis,.pho-value{font-size:15px}.pho-legend{gap:8px}}
 @media(prefers-reduced-motion:reduce){#provincialDemoContent *{transition:none!important;animation:none!important}}
+
+.pho-chart-small{display:none}
+@media(max-width:540px){.pho-chart-wide{display:none}.pho-chart-small{display:block}.pho-chart-small .pho-axis,.pho-chart-small .pho-value{font-size:11px}}

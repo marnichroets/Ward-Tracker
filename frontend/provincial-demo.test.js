@@ -12,7 +12,8 @@ for(const weeks of [4,8]) {
  assert.equal(sum(total.types),total.completed);
  assert.equal(sum(total.trend.map(sum)),total.completed);
  assert.equal(sum(geography.map((_,i)=>aggregate(rows.filter(r=>r.constituency===String(i+1)),weeks).completed)),total.completed);
- assert.ok(total.reporting<=total.people);
+ assert.ok(total.reporting>0&&total.reporting<total.people);
+ assert.ok(new Set(geography.map(([name])=>aggregate(rows.filter(r=>r.name===name),weeks).rate)).size>3);
  assert.ok(total.followups<=total.reported);
  assert.equal(aggregate([],weeks).rate,0);
 }
