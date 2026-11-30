@@ -223,7 +223,13 @@ function reviewContact(ctx, row) {
     ctx.issueData = await json(ctx, prefix);
     if(ctx.leader) {
       ctx.eskomSummary = null;
-      try { ctx.eskomSummary = (await json(ctx, '/escalations')).summary; } catch { /* Keep oversight available if escalation queue fails. */ }
+      ctx.eskomRequests = [];
+      if (ctx.issueFilter === undefined) ctx.issueFilter = 'reported';
+      try {
+        const queue = await json(ctx, '/escalations');
+        ctx.eskomSummary = queue.summary;
+        ctx.eskomRequests = queue.requests || [];
+      } catch { /* Keep oversight available if escalation queue fails. */ }
     }
     listing(ctx);
   }
@@ -253,7 +259,37 @@ function reviewContact(ctx, row) {
       ${ctx.leader ? `<div class="field"><label for="sd-filter-owner">Councillor</label><select name="owner" id="sd-filter-owner">${selected({'':'All councillors',...values('owner_name')},q.owner || '')}</select></div>` : ''}
       <div class="sd-actions"><button class="btn primary">Apply filters</button>${action('issue-clear-search','Clear','link')}</div></form></details>`;
   }
+  function leadershipListing(ctx) {
+    const result = ctx.issueData;
+    const key = ctx.issueFilter || 'reported';
+    const reports = matchingIssues(result.issues,key,ctx.issueQuery);
+    const queue = (ctx.eskomRequests || []).filter(r => r.status === 'new' || r.status === 'actioned')
+      .sort((a,b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) ||
+        String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    const reportFilters = [['reported','Submitted reports'],['drafts','Not yet reported'],['resolved','Resolved']];
+    const totals = {reported:result.issues.filter(r=>r.reported_at).length,drafts:result.issues.filter(r=>!r.reported_at).length,resolved:result.issues.filter(r=>r.resolved_at).length};
+    const eskRows = queue.length ? '<ul>'+queue.map(row=>`<li><button type="button" class="sd-row" data-sd="detail" data-value="${escape(row.id)}">
+      <span class="sd-service-mark" aria-hidden="true">E</span><span class="sd-row-main"><strong>${escape(row.area)}</strong>
+      <span>${escape([row.ward,row.municipality,row.owner_name].filter(Boolean).join(' · '))}</span>
+      <span>${escape(stamp(row.created_at))}</span></span>
+      <span class="sd-badge ${row.status==='new'?'sd-new':'sd-actioned'}">${row.status==='new'?'Needs action':'Escalated · open'}</span><span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')+'</ul>' :
+      '<p class="sd-empty">No outstanding Eskom escalation requests.</p>';
+    draw(ctx,'Service Delivery','See what councillors have reported and what needs your attention.',
+      `<section class="sd-panel sd-case-list sd-eskom-focus"><div class="sd-case-heading"><h2>Eskom requests needing attention</h2>${action('eskom-register','View all requests','outline')}</div>
+      ${ctx.eskomSummary ? `<p><strong>${ctx.eskomSummary.new} awaiting your action</strong> · ${ctx.eskomSummary.actioned} escalated, still open</p>${eskRows}` : '<p>Could not load escalation requests. Open the register to try again.</p>'}</section>
+      <section class="sd-panel sd-case-list sd-reports-focus"><h2 tabindex="-1" id="sd-issue-list">Councillor reports</h2>
+      <div class="sd-report-tabs" aria-label="Filter reports">${reportFilters.map(([id,label])=>`<button type="button" class="sd-filter" data-sd="issue-filter" data-value="${id}" aria-pressed="${key===id}">${label} <strong>${totals[id]}</strong></button>`).join('')}</div>
+      ${searchControls(ctx,result.issues)}
+      ${reports.length ? '<ul>'+reports.map(row=>`<li><button type="button" class="sd-row" data-sd="issue-detail" data-value="${escape(row.id)}">
+      <span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span><span class="sd-row-main"><strong>${escape(row.area)} · ${kind(row)}</strong>
+      <span>${escape([row.owner_name,row.ward,row.municipality].filter(Boolean).join(' · '))}</span>
+      ${row.reported_at?`<span>Reported ${escape(stamp(row.reported_at))}</span>`:''}</span>
+      ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')+'</ul>' : '<p class="sd-empty">No reports in this view yet.</p>'}</section>`,
+      action('issues','Refresh','outline'));
+  }
+
   function listing(ctx) {
+    if (ctx.leader) return leadershipListing(ctx);
     const result = ctx.issueData;
     const key = ctx.issueFilter;
     const records = matchingIssues(result.issues,key,ctx.issueQuery);
@@ -302,7 +338,7 @@ function reviewContact(ctx, row) {
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
       ${new Date() < eligible
         ? `<p>If the fault remains unresolved, you can request escalation from <strong>${escape(stamp(eligible))}</strong>.</p>`
-        : `<p>Eligible after 72 hours. Submit only if the fault remains unresolved.</p><form data-form="issue-escalate">
+        : `<p>Eligible after 72 hours. Attach a screenshot of the original Eskom WhatsApp report under Supporting evidence if available, then send the request.</p><form data-form="issue-escalate">
         ${[['reference', 'Eskom reference number'], ['ward', 'Ward'], ['municipality', 'Municipality']].filter(([key]) => !row[key])
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
@@ -337,9 +373,9 @@ function reviewContact(ctx, row) {
         <button class="btn outline">Mark independently verified</button></form></section>` : ''}</div>
       <div class="sd-stack"><section class="sd-panel"><h2>Supporting evidence</h2>
         ${row.has_evidence ? action('issue-evidence-get', 'Download evidence image') : !ctx.leader ?
-          `<form data-form="issue-evidence"><div class="field"><label for="sd-photo">Optional image, up to 4 MB</label>
+          `<form data-form="issue-evidence"><div class="field"><label for="sd-photo">Proof of report or fault (optional image, up to 4 MB)</label>
           <input id="sd-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></div>
-          <button class="btn outline">Attach image</button></form>` : '<p>No evidence attached.</p>'}</section>
+          <button class="btn outline">Attach evidence</button></form>` : '<p>No evidence attached.</p>'}</section>
       <section class="sd-panel"><h2>Issue history</h2><ol class="sd-history">${[...(row.history || [])].reverse().map((event) =>
         `<li><strong>${escape(event.type)}</strong><small>${escape(event.actor)} · ${escape(stamp(event.at))}</small>
         ${event.scheduled_for ? `<p>Scheduled for ${escape(stamp(event.scheduled_for))}</p>` : ''}
@@ -419,7 +455,7 @@ function reviewContact(ctx, row) {
         }
         case 'issue-clear-search':
           ctx.issueQuery = {};
-          ctx.issueFilter = null;
+          ctx.issueFilter = ctx.leader ? 'reported' : null;
           listing(ctx);
           return $('sd-issue-list')?.focus();
         case 'issue-contact-new': return contactForm(ctx);
@@ -435,7 +471,7 @@ function reviewContact(ctx, row) {
           return draftForm(ctx);
         case 'issues': return list(ctx);
         case 'issue-filter':
-          ctx.issueFilter = value || null;
+          ctx.issueFilter = value || (ctx.leader ? 'reported' : null);
           listing(ctx);
           return $('sd-issue-list')?.focus();
         case 'issue-detail': return getIssue(ctx, value);
