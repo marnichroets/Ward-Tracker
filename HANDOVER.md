@@ -70,3 +70,7 @@ Separated councillor Service Delivery, Calendar and My Inventory into independen
 ### Stage 6: Simplicity and reliability review
 
 Refined the reporting entry and draft layout, removed redundant calendar shortcut and generic back action from the assistant, clarified role-specific sign-in and cancellation, and kept form elements in place during routing changes. Added preservation checks and improved Chrome runner diagnostics. PHO comparison uses neutral alphabetical order and clearly simulated weeks. No new feature or hosting deployment. Final screenshot inspection and a complete browser pass are still required before release.
+
+### Stage 7: Portable preview packaging
+
+Added a Windows x64 packaging workflow for the existing synthetic local server, official Python embed runtime and pinned application requirements. The workflow verifies the portable runtime responds on loopback with synthetic configuration before publishing its artifact. No production deployment, remote database or hosting service is used. This is a portable alternative to online hosting, which remains blocked by unverified billing allowances. Package build and runtime verification pending CI completion.

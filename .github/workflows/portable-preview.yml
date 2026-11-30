@@ -1,0 +1,55 @@
+name: Portable Windows synthetic preview
+on:
+  push:
+    branches: [dev/executive-takeover]
+    paths:
+      - 'devtools/package_windows_preview.py'
+      - '.github/workflows/portable-preview.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+      - name: Build portable preview
+        run: python devtools/package_windows_preview.py
+      - name: Smoke test actual portable runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'preview-dist/Ward-Tracker-Preview'
+          $env:WARD_TRACKER_LOCAL_PORT = '18765'
+          $proc = Start-Process -FilePath (Join-Path $root 'runtime/python.exe') -ArgumentList 'app/devtools/local_server.py' -WorkingDirectory $root -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/preview-out.log" -RedirectStandardError "$env:RUNNER_TEMP/preview-err.log"
+          try {
+            $ok = $false
+            for ($i=0; $i -lt 60; $i++) {
+              if ($proc.HasExited) { throw 'Portable runtime stopped' }
+              try {
+                $result = Invoke-WebRequest -Uri 'http://127.0.0.1:18765/' -TimeoutSec 2
+                if ($result.StatusCode -eq 200 -and $result.Headers['X-Ward-Tracker-Environment'] -eq 'local-synthetic' -and $result.Content.Contains('openProvincialDemo')) { $ok = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (!$ok) { throw 'Portable preview did not respond' }
+            $js = Invoke-WebRequest -Uri 'http://127.0.0.1:18765/service-issues.js'
+            if (!$js.Content.Contains('Report a fault')) { throw 'Wrong app version' }
+            Write-Host 'Portable app responded with correct synthetic environment and reporting interface.'
+          } finally {
+            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+            Get-Content "$env:RUNNER_TEMP/preview-err.log"
+          }
+      - name: Upload validated portable preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ward-Tracker-Portable-Preview
+          path: preview-dist/Ward-Tracker-Preview/
+          retention-days: 7
+          compression-level: 6
