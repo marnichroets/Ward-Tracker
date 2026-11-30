@@ -234,6 +234,8 @@ export const SCENARIOS = {
     actions: serviceCouncillor + `
       await click('issue-service', 'electricity');
       const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+      await expect('.sd-guidance','electricity bill');
+      if(document.querySelector(root+' .sd-guidance a[href]'))throw new Error('Unexpected contact details for unknown supplier');
       form.elements.area.value='Synthetic test location';
       form.elements.description.value='Synthetic test description';
       form.elements.supply.value = 'municipal';
@@ -243,7 +245,8 @@ export const SCENARIOS = {
       const municipal = await waitFor(root + ' [name="municipality"]');
       const authority = await waitFor(root + ' [name="authority"]');
       if (!municipal.value || !authority.value.includes(municipal.value)) throw new Error('Municipal routing was not populated');
-      if(document.querySelector(root+' [name="hazard"]'))throw new Error('Unexpected hazard question');
+      if(!document.querySelector(root+' [name="hazard"]'))throw new Error('Missing hazard choice');
+      if(document.querySelector(root+' .sd-guidance a[href]'))throw new Error('Unexpected municipal contact details');
       await expect('.sd-safety-note','report immediately');
       window.scrollTo(0, 0);
       return {municipalGuidance:true,rosterPrefill:true,briefSafetyNotice:true};` },
