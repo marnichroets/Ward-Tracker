@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError
 from leadership_reporting import append_rows, safe_cell_text
 from openpyxl import Workbook
 from io import BytesIO
+from inventory_pdf import inventory_pdf
 
 CATEGORIES = ("Gazebos", "Tables", "Tablecloths", "Feather banners", "Pull-up banners",
               "X-banners", "Branded banners", "Flags and mini-flag strings", "Branded umbrellas",
@@ -211,5 +212,12 @@ def router_for(database, roster, access, route_class):
         workbook.save(output)
         return Response(output.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": "attachment; filename=inventory.xlsx", "Cache-Control": "no-store"})
+
+    @router.get("/inventory.pdf")
+    async def export_pdf(actor=Depends(access)):
+        lead(actor)
+        holders = list((await known(await state())).values())
+        return Response(inventory_pdf(holders, summary(holders)), media_type="application/pdf",
+                        headers={"Content-Disposition": "attachment; filename=inventory.pdf", "Cache-Control": "no-store"})
 
     return router
