@@ -245,11 +245,11 @@ export const SCENARIOS = {
       const municipal = await waitFor(root + ' [name="municipality"]');
       const authority = await waitFor(root + ' [name="authority"]');
       if (!municipal.value || !authority.value.includes(municipal.value)) throw new Error('Municipal routing was not populated');
-      if(!document.querySelector(root+' [name="hazard"]'))throw new Error('Missing hazard choice');
+      if(document.querySelector(root+' [name="hazard"], '+root+' .sd-danger-note'))throw new Error('Ordinary power outage must not show an electrical hazard prompt');
       if(document.querySelector(root+' .sd-guidance a[href]'))throw new Error('Unexpected municipal contact details');
-      await expect('.sd-safety-note','report immediately');
+      await expect('.sd-safety-note','app does not send it');
       window.scrollTo(0, 0);
-      return {municipalGuidance:true,rosterPrefill:true,briefSafetyNotice:true};` },
+      return {municipalGuidance:true,rosterPrefill:true,normalOutageGuidance:true};` },
   'leader-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-laptop': { vp: LAPTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
