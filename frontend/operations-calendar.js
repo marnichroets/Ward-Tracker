@@ -61,14 +61,17 @@
       <div class="field"><label for="op-status">Status</label>
       <select id="op-status">${options([['', 'All statuses'], ...[
         'planned', 'completed', 'scheduled', 'councillor confirmed', 'independently verified', 'new', 'actioned', 'resolved',
-      ].map((key) => [key, labelStatus(key)])], state.status)}</select></div></div>
+      ].map((key) => [key, labelStatus(key)])], state.status)}</select></div>
+      <div class="field"><label for="op-person">Councillor</label><select id="op-person"><option value="">All councillors</option></select></div></div>
       <p class="op-notice" role="status" aria-live="polite"></p>
+      <p id="op-refresh-time"></p>
       <div id="op-content"></div>`;
   }
 
   function eventsFor(state) {
     return state.events.filter((event) => (!state.kind || event.kind === state.kind) &&
-      (!state.town || event.municipality === state.town) && (!state.status || event.status === state.status));
+      (!state.town || event.municipality === state.town) && (!state.status || event.status === state.status) &&
+      (!state.person || event.councillor === state.person));
   }
 
   function eventButton(event, compact = false) {
@@ -127,6 +130,12 @@
       const data = await api(`${state.endpoint}?start=${start}&end=${end}`, {headers: state.headers(), cache: 'no-store'});
       if (!active(state) || state.request !== request) return;
       state.events = data.events;
+      const councillors = [...new Set(state.events.map(event => event.councillor).filter(Boolean))].sort();
+      if (state.person && !councillors.includes(state.person)) councillors.push(state.person);
+      $('op-person').innerHTML = options([['', 'All councillors'], ...councillors.map(name => [name, name])], state.person);
+      $('op-refresh-time').textContent = 'Last refreshed ' + new Intl.DateTimeFormat('en-ZA', {
+        timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit', second: '2-digit',
+      }).format(new Date()) + ' SAST';
       notice(state, '');
       render(state);
     } catch {
@@ -137,7 +146,7 @@
   function open(scope, headers, back, initialDay) {
     const endpoint = scope === 'councillor' ? '/api/service-delivery/calendar' : `/api/${scope}/operations-calendar`;
     view = {scope, headers, back, day: initialDay || today(), endpoint, mode: 'month',
-      kind: '', town: '', status: '', events: [], request: 0};
+      kind: '', town: '', status: '', person: '', events: [], request: 0};
     show('screenOperationsCalendar');
     window.scrollTo(0, 0);
     load(view);
@@ -234,7 +243,7 @@
       view.day = event.target.value;
       load(view, '#op-date');
     }
-    if (['op-kind', 'op-town', 'op-status'].includes(id)) {
+    if (['op-kind', 'op-town', 'op-status', 'op-person'].includes(id)) {
       view[id.slice(3)] = event.target.value;
       render(view);
     }
