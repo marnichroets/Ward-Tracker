@@ -15,7 +15,6 @@ from week_dates import SAST
 
 COLLECTION = "service_delivery_issues"
 SUPPLIES = {"water": {"bulk", "reticulation", "unknown"}, "electricity": {"eskom", "municipal", "unknown"}}
-MAX_EVIDENCE = 4 * 1024 * 1024
 Required = Annotated[str, StringConstraints(min_length=1, max_length=160)]
 Short = Annotated[str, StringConstraints(max_length=160)]
 Description = Annotated[str, StringConstraints(min_length=1, max_length=1200)]

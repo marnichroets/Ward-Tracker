@@ -1,12 +1,10 @@
 
 """Owner-scoped issue journal with separate leadership verification."""
-import asyncio
 import hashlib
 from datetime import datetime, timedelta
 
 from bson import ObjectId
-from fastapi import Depends, HTTPException, Request, Response
-from PIL import Image
+from fastapi import Depends, HTTPException, Response
 from pymongo.errors import DuplicateKeyError
 
 import service_delivery as sd
@@ -41,7 +39,7 @@ async def sync_resolved_escalation(collection, issue):
     raise HTTPException(409, "Resolution recorded. Reopen the report to refresh the escalation status.")
 
 
-def register_issue_routes(router, *, database, access, prepare_image, escalations):
+def register_issue_routes(router, *, database, access, escalations):
     register_contact_routes(router, database=database, access=access)
 
     def collection():
@@ -201,27 +199,6 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         saved = await update(doc, body.version, fields, actor, "Issue resolved", body.note)
         await sync_resolved_escalation(escalations(), saved)
         return detail(saved, actor)
-
-    @router.put("/issues/{issue_id}/evidence")
-    async def attach_evidence(issue_id: str, request: Request, actor: dict = Depends(access)):
-        if actor["leader"]:
-            raise denied()
-        doc = await scoped(issue_id, actor)
-        if doc.get("evidence"):
-            raise HTTPException(409, "An evidence image is already attached.")
-        content = bytearray()
-        async for chunk in request.stream():
-            if len(content) + len(chunk) > si.MAX_EVIDENCE:
-                raise HTTPException(413, "Choose a JPEG, PNG or WebP image up to 4 MB.")
-            content.extend(chunk)
-        try:
-            payload, mime, filename, size, _ = await asyncio.to_thread(prepare_image, bytes(content), "Evidence")
-        except (Image.DecompressionBombError, OSError, ValueError) as exc:
-            raise HTTPException(422, "Choose a valid JPEG, PNG or WebP image.") from exc
-        if size > si.MAX_EVIDENCE:
-            raise HTTPException(413, "Choose a smaller evidence image.")
-        fields = {"evidence": {"data": payload, "mime": mime, "filename": filename}}
-        return detail(await update(doc, doc["version"], fields, actor, "Evidence attached"), actor)
 
     @router.get("/issues/{issue_id}/evidence")
     async def evidence(issue_id: str, actor: dict = Depends(access)):

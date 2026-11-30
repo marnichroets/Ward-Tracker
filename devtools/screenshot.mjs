@@ -88,6 +88,7 @@ function serviceReportingFlow(service, supply, hours, followUp = false) {
   return serviceCouncillor + `
     await click('issue-new');
     const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if (form.querySelector('input[type=file]')) throw new Error('Attachment input still available');
     if (!form.elements.municipality.value) throw new Error('Missing roster municipality');
     const change = (field, value) => {
       set(form, field, value);
@@ -120,14 +121,6 @@ function serviceReportingFlow(service, supply, hours, followUp = false) {
     set(report, 'reported', localDateTime(${hours}));
     if ('${supply}' === 'eskom') set(report, 'reference', 'CHROME-' + Date.now());
     else report.elements.no_reference.checked = true;
-    if ('${supply}' === 'eskom' && ${hours} < -72) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 16;
-      const blob = await new Promise(resolve => canvas.toBlob(resolve));
-      const data = new DataTransfer();
-      data.items.add(new File([blob], 'synthetic.png', {type:'image/png'}));
-      report.elements.photo.files = data.files;
-    }
     report.requestSubmit();
     await waitFor(root + ' [data-form="issue-followup"]');
     await expect('.sd-badge','Unresolved');
@@ -288,7 +281,7 @@ export const SCENARIOS = {
       row.click();
       await expect('.sd-details','12345678901');
       await expect('.sd-details','Eskom reference');
-      await waitFor(root+' [data-sd="issue-evidence-get"]');
+      if (document.querySelector(root+' [data-sd*="evidence"]')) throw new Error('Evidence controls still available');
       if (document.querySelector(root+' textarea[readonly]')) throw new Error('Generated report still visible');
       const form = await waitFor(root+' [data-form="status"]');
       form.elements.status.value = 'actioned';
@@ -296,7 +289,7 @@ export const SCENARIOS = {
       form.requestSubmit();
       for(let i=0;i<50&&!document.querySelector(root)?.textContent.includes('Action recorded');i++) await pause();
       if (!document.querySelector(root)?.textContent.includes('Action recorded')) throw new Error('Status was not recorded inline');
-      return {linkedDetails:true,evidenceAvailable:true,updatedStatus:'actioned'};` },
+      return {linkedDetails:true,evidenceControlsRemoved:true,updatedStatus:'actioned'};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       (await waitFor(root + ' .sd-row[data-sd="detail"]')).click();

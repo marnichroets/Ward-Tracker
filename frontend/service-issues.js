@@ -1,6 +1,6 @@
 'use strict';
 
-window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, raw, statusForm}) {
+window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, statusForm}) {
   const prefix = '/issues';
   const supplies = {
     water: {unknown:'Not sure', bulk:'Bulk supply', reticulation:'Local pipes / reticulation'},
@@ -97,7 +97,6 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
           <label class="sd-check"><input name="no_reference" type="checkbox" ${d.no_reference ? 'checked' : ''}> No reference received</label>
           <div class="sd-meter-field" hidden>${input('meter', 'Customer meter number (if known)', 120)}</div>
         </div>
-        ${d.has_evidence ? '<p>Evidence attached.</p>' : '<details><summary>Attach evidence (optional)</summary><div class="field"><label for="sd-photo">Photo or screenshot, up to 4 MB</label><input name="photo" id="sd-photo" type="file" accept="image/jpeg,image/png,image/webp"></div></details>'}
         <button class="btn primary">Save issue</button>
       </form>`, action('issue-cancel', '← All issues', 'link'));
     const form = ctx.root.querySelector('[data-form="issue-draft-form"]');
@@ -115,17 +114,11 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     const reported = e.reported_external.value === 'yes';
     if (reported && (fields.supply === 'unknown' || !fields.authority)) throw new Error('Confirm the responsible authority before recording external reporting.');
     if (reported && Boolean(reference) === e.no_reference.checked) throw new Error('Enter a reference number or select No reference received.');
-    const photo = e.photo?.files[0];
-    if (photo && photo.size > 4 * 1024 * 1024) throw new Error('Choose an evidence image up to 4 MB.');
     const row = d.id
       ? await json(ctx, issuePath(d.id), 'PUT', {...fields, version:d.version})
       : await json(ctx, prefix, 'POST', {...fields, request_id:d.request_id});
     Object.assign(d, row);
     try {
-      if (photo && !d.has_evidence) {
-        const response = await raw(ctx, `${issuePath(d.id)}/evidence`, 'PUT', photo);
-        Object.assign(d, await response.json());
-      }
       if (reported) {
         await json(ctx, `${issuePath(d.id)}/confirm`, 'POST', {
           version:d.version, reported_at:dateValue(e.reported.value), channel:e.channel.value,
@@ -136,7 +129,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     } catch (error) {
       if (error.status === 401) throw error;
       const message = error.message || 'Try again.';
-      throw new Error(`The issue was saved. Evidence or reporting details could not be saved. ${message}`);
+      throw new Error(`The issue was saved. Reporting details could not be saved. ${message}`);
     }
     ctx.issueDraft = null;
     return getIssue(ctx, d.id, 'Issue saved.');
@@ -223,7 +216,6 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       ${ctx.detail.actioned_at ? `<p>Action recorded ${escape(stamp(ctx.detail.actioned_at))}</p>` : ''}</section>` : ''}
       </div><div class="sd-stack">
       ${row.reported_at && !row.resolved_at ? resolutionForm(row, ctx.leader) : ''}
-      ${row.has_evidence ? `<section class="sd-panel"><h2>Evidence</h2>${ctx.leader ? action('issue-evidence-get','Download supporting image') : '<p>Image attached.</p>'}</section>` : ''}
       ${ctx.leader && row.reported_at && !row.verified_at ? `<details class="sd-panel"><summary>Record independent verification</summary>
         <form data-form="issue-verify"><div class="field"><label for="sd-proof">Confirmation source</label><textarea id="sd-proof" name="source" rows="2" maxlength="1200" required></textarea></div>
         <button class="btn outline">Save verification</button></form></details>` : ''}
@@ -274,15 +266,6 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         return list(ctx);
       }
       case 'issue-detail': return getIssue(ctx, value);
-      case 'issue-evidence-get': {
-        const response = await raw(ctx, `${issuePath(ctx.issue.id)}/evidence`);
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = (response.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'service-evidence';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
     }
   }};
 };

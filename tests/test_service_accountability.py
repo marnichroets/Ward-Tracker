@@ -117,10 +117,10 @@ def test_draft_confirmation_and_independent_verification(app):
     assert PRIVATE not in str(listing)
 
 
-def test_reticulation_requires_confirmation_and_evidence_is_private(app):
+def test_reticulation_confirmation_and_historical_evidence_preservation(app):
     from PIL import Image
 
-    client, people, _ = app
+    client, people, store = app
     own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
     draft = make_issue(client, own, supply="reticulation")
     url = f"{BASE}/issues/{draft['id']}"
@@ -132,16 +132,18 @@ def test_reticulation_requires_confirmation_and_evidence_is_private(app):
     assert approved["authority"] == "Confirmed provider"
     stream = io.BytesIO()
     Image.new("RGB", (12, 12), color="blue").save(stream, format="PNG")
-    assert client.put(url + "/evidence", headers=other, content=stream.getvalue()).status_code == 404
-    assert client.put(url + "/evidence", headers=own, content=b"<svg>").status_code == 400
-    uploaded = client.put(url + "/evidence", headers=own, content=stream.getvalue())
-    assert uploaded.status_code == 200 and uploaded.json()["has_evidence"]
+    record = next(doc for doc in store[si.COLLECTION].docs if str(doc["_id"]) == draft["id"])
+    assert client.put(url + "/evidence", headers=own, content=stream.getvalue()).status_code == 405
+    assert "evidence" not in record
+    record["evidence"] = {"data": stream.getvalue(), "mime": "image/png", "filename": "historical.png"}
     assert client.get(url + "/evidence", headers=other).status_code == 404
     assert client.get(url + "/evidence", headers=own).status_code == 403
     downloaded = client.get(url + "/evidence", headers=kevin)
     assert downloaded.status_code == 200 and downloaded.headers["Cache-Control"] == "no-store"
     assert Image.open(io.BytesIO(downloaded.content)).size == (12, 12)
-    assert client.put(url + "/evidence", headers=own, content=stream.getvalue()).status_code == 409
+    for session in (own, other, kevin):
+        assert client.put(url + "/evidence", headers=session, content=b"replacement").status_code == 405
+    assert record["evidence"]["data"] == stream.getvalue()
 
 
 def test_calendar_tracks_reporting_followup_and_resolution_without_customer_fields(app):

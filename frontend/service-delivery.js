@@ -112,27 +112,6 @@
     ];
   }
 
-  async function loadEscalationEvidence(ctx) {
-    ctx.escalationEvidence = null;
-    const row = ctx.detail;
-    if (!ctx.leader || !row.issue_id) return;
-    try {
-      const linked = await json(ctx, '/issues/'+encodeURIComponent(row.issue_id));
-      ctx.escalationEvidence = {loaded:true, hasEvidence:linked.has_evidence, official:linked.official, verifiedAt:linked.verified_at};
-    } catch { ctx.escalationEvidence = {loaded:false}; }
-  }
-
-  function evidencePanel(ctx) {
-    const row = ctx.detail;
-    const evidence = ctx.escalationEvidence;
-    const description = !row.issue_id ? 'No linked report or evidence is recorded for this request.' :
-      !evidence || !evidence.loaded ? 'Evidence could not be checked. Refresh the request to try again.' :
-      evidence.hasEvidence ? 'Supporting image attached to the original report.' : 'No supporting image has been attached.';
-    return `<section class="sd-evidence-block"><h3>Supporting evidence</h3><p>${description}</p>
-      ${evidence?.hasEvidence ? action('escalation-evidence','Download evidence','outline') : ''}
-      ${row.issue_id ? action('issue-detail','View original report','link',`data-value="${escape(row.issue_id)}"`) : ''}</section>`;
-  }
-
   function statusForm(row) {
     if (row.status === 'resolved' && row.issue_id) return '<p>Escalation resolved.</p>';
     const available = Object.entries(labels).filter(([key]) => !row.issue_id || key !== 'resolved');
@@ -148,7 +127,7 @@
       `<section class="sd-panel"><div class="sd-case-heading"><h2>Issue details</h2>${badge(row.status)}</div>
        <p class="sd-description">${escape(row.description)}</p>
        <dl class="sd-details">${facts(row).filter(([, value]) => value).map(([label, value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-       ${statusForm(row)}${evidencePanel(ctx)}</section>`, action('issues','← All issues','link'));
+       ${statusForm(row)}${row.issue_id ? action('issue-detail','View original report','link',`data-value="${escape(row.issue_id)}"`) : ''}</section>`, action('issues','← All issues','link'));
     if (notice) notify(ctx, notice);
   }
 
@@ -159,7 +138,7 @@
     throw Object.assign(new Error('The evidence request failed.'), {status: response.status, detail: result.detail});
   }
 
-  const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn, statusForm, raw});
+  const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn, statusForm});
   const inventory = window.createInventory({escape, action, draw, stamp, json, notify, login: signIn, raw});
 
   async function click(ctx, button) {
@@ -170,22 +149,9 @@
       case 'detail':
         ctx.issue = null;
         ctx.detail = await json(ctx, `${endpoint}/${encodeURIComponent(value)}`);
-        await loadEscalationEvidence(ctx);
         detail(ctx);
         window.scrollTo(0, 0);
         return;
-      case 'escalation-evidence': {
-        if (!ctx.leader || !ctx.detail.issue_id) return;
-        const response = await raw(ctx, '/issues/'+encodeURIComponent(ctx.detail.issue_id)+'/evidence');
-        const blob = await response.blob();
-        const extension = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[blob.type] || 'jpg';
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url; link.download = 'eskom-supporting-evidence.'+extension;
-        document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
-        return;
-      }
     }
   }
 
@@ -198,7 +164,6 @@
     const {id, version} = ctx.detail;
     ctx.detail = await json(ctx, `${endpoint}/${id}/status`, 'PATCH', {status: form.elements.status.value, version});
     if (ctx.issue) return issues.getIssue(ctx, ctx.issue.id, 'Escalation status updated.');
-    await loadEscalationEvidence(ctx);
     return detail(ctx, 'Escalation status updated.');
   }
 

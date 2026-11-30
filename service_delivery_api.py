@@ -68,7 +68,7 @@ def serialize(doc, fields):
     return {"id": str(doc["_id"]), **{key: doc.get(key) for key in fields}}
 
 
-def router_for(*, database, roster, require_admin, decode, issue, prepare_image, calendar_events):
+def router_for(*, database, roster, require_admin, decode, issue, calendar_events):
     router = APIRouter(prefix="/api/service-delivery", route_class=PrivateRoute)
 
     def escalations():
@@ -221,6 +221,6 @@ def router_for(*, database, roster, require_admin, decode, issue, prepare_image,
             raise HTTPException(403, "The constituency calendar is available to leadership and coordinators only.")
         return await calendar_events(start, end)
 
-    register_issue_routes(router, database=database, access=access, prepare_image=prepare_image, escalations=escalations)
+    register_issue_routes(router, database=database, access=access, escalations=escalations)
     router.include_router(inventory_router(database, roster, inventory_access, PrivateRoute))
     return router

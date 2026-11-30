@@ -1208,7 +1208,7 @@ async def require_admin_or_leader(authorization: Optional[str] = Header(None)):
 app.include_router(service_delivery_router(
     database=lambda: db, roster=lambda: roster_col, require_admin=require_admin,
     decode=decode_bearer_token, issue=make_role_token,
-    prepare_image=prepare_evidence_image, calendar_events=lambda start, end: operational_calendar_data(start, end),
+    calendar_events=lambda start, end: operational_calendar_data(start, end),
 ))
 
 
