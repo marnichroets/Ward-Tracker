@@ -39,7 +39,7 @@
     if (error) { el.tabIndex = -1; el.focus(); }
   }
 
-  const headers = (ctx) => ({Authorization: 'Bearer ' + ctx.token});
+  const headers = (ctx) => ctx.leader ? leaderHeaders() : ({Authorization: 'Bearer ' + ctx.token});
   const json = (ctx, route, method = 'GET', body) => api(path + route, {
     method, headers: headers(ctx), ...(body ? {body: JSON.stringify(body)} : {}),
   });
@@ -53,7 +53,7 @@
       if (contexts.get(ctx.root) !== ctx) return;
       if (err.status === 401 && ctx.token) {
         ctx.token = '';
-        signIn(ctx, 'Your Eskom escalation session ended. Sign in again.');
+        signIn(ctx, 'Your session ended. Sign in again.');
       } else {
         notify(ctx, friendlyErrorMessage(err, !err.status && err.message ? err.message : 'The request could not be completed. Try again.'), true);
       }
@@ -64,27 +64,33 @@
   }
 
   function signIn(ctx, notice) {
+    if (ctx.leader) {
+      leaderToken = null;
+      localStorage.removeItem('leaderToken');
+      ctx.root.hidden = true;
+      return openPin('leader');
+    }
     const id = `${ctx.root.id}-code`;
-    const title = ctx.issuePane === 'inventory' ? 'Inventory' : ctx.issuePane === 'calendar' ? 'Calendar' : ctx.issuePane === 'contacts' || ctx.issuePane === 'draft-contacts' ? 'Reporting contacts' : 'Service delivery';
+    const title = ctx.issuePane === 'inventory' ? 'Inventory' : ctx.issuePane === 'contacts' || ctx.issuePane === 'draft-contacts' ? 'Reporting contacts' : 'Service delivery';
     draw(ctx, title, '',
       `<form class="sd-panel sd-login" data-form="login"><h2>Enter your access code</h2>
-       <p>${ctx.leader ? 'Use your leadership access code.' : 'Use the private code issued by your coordinator.'}</p>
+       <p>Use the private code issued by your coordinator.</p>
        <div class="field"><label for="${id}">Service access code</label><input id="${id}" name="code" type="password"
        required minlength="24" maxlength="128" autocomplete="off"></div><button class="btn primary">Sign in</button></form>`,
-      ctx.leader || !ctx.issueDraft ? '' : action('draft-return', 'Return to draft', 'link'));
+      !ctx.issueDraft ? '' : action('draft-return', 'Return to draft', 'link'));
     if (notice) notify(ctx, notice, true);
   }
 
   async function logIn(ctx, form) {
-    const {token} = await api(path + (ctx.leader ? '/leader/login' : '/login'), {
-      method: 'POST', headers: ctx.leader ? leaderHeaders() : {},
-      body: JSON.stringify({code: form.elements.code.value, ...(ctx.leader ? {} : {person_id: personId})}),
+    if (ctx.leader) return;
+    const {token} = await api(path + '/login', {
+      method: 'POST',
+      body: JSON.stringify({code: form.elements.code.value, person_id: personId}),
     });
     ctx.token = token;
     if (ctx.issuePane === 'draft-contacts') return issues.resumeDraftContacts(ctx);
     if (ctx.issueDraft) return issues.saveDraft(ctx);
     if (ctx.issuePane === 'contacts') return issues.openContacts(ctx);
-    if (ctx.issuePane === 'calendar') return openCalendar(ctx);
     if (ctx.issuePane === 'eskom') return list(ctx);
     if (ctx.issuePane === 'inventory') return inventory.open(ctx);
     return issues.list(ctx);
@@ -118,7 +124,7 @@
           <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape(row.ward)} · ${escape(row.municipality)} · ${escape(stamp(row.created_at))}</span></span>
           ${badge(row.status)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>`
           : '<p class="sd-empty">No escalation requests to show.</p>'}</section>`,
-      `${action('issues', ctx.leader ? 'Service overview' : 'My issues', 'outline')}${action('list', 'Refresh', 'link')}${action('lock', ctx.leader ? 'Lock register' : 'Sign out of requests', 'link')}`);
+      `${action('issues', ctx.leader ? 'Service overview' : 'My issues', 'outline')}${action('list', 'Refresh', 'link')}${ctx.leader ? '' : action('lock', 'Sign out of requests', 'link')}`);
   }
 
   async function list(ctx) {
@@ -189,22 +195,8 @@
     throw Object.assign(new Error('The evidence request failed.'), {status: response.status, detail: result.detail});
   }
 
-  function openCalendar(ctx) {
-    const scope = ctx.leader ? 'leader' : 'councillor';
-    window.WardOperationsCalendar.open(scope, ctx.leader ? leaderHeaders : () => headers(ctx), () => {
-      if (ctx.leader) {
-        show('screenLeadership');
-        leaderDetailBack();
-        setLeaderNavCurrent(document.querySelector('[data-leader-jump="leaderDashboardView"]'));
-      } else {
-        show('screenServiceDelivery');
-        issues.list(ctx).catch((error) => notify(ctx, friendlyErrorMessage(error, 'Could not load issues.'), true));
-      }
-    });
-  }
-
   const issues = window.createServiceIssues({escape, action, draw, stamp, json, notify, login: signIn,
-    copy: copyText, raw, calendar: openCalendar});
+    copy: copyText, raw});
   const inventory = window.createInventory({escape, action, draw, stamp, json, notify, login: signIn, raw});
 
   async function click(ctx, button) {
@@ -216,8 +208,8 @@
       case 'draft-return': return issues.draftForm(ctx);
       case 'list': await list(ctx); window.scrollTo(0, 0); return;
       case 'lock': {
-        const unlocked = reset(ctx.root);
-        return unlocked.leader ? signIn(unlocked) : issues.open(unlocked);
+        if (ctx.leader) return;
+        return issues.open(reset(ctx.root));
       }
       case 'filter': case 'clear': {
         ctx.filter = sd === 'clear' ? null : value;
@@ -271,12 +263,6 @@
     show('screenServiceDelivery');
     inventory.open(reset(councillor));
   };
-  $('serviceCouncillorCalendar').onclick = () => {
-    show('screenServiceDelivery');
-    const ctx = reset(councillor);
-    ctx.issuePane = 'calendar';
-    signIn(ctx);
-  };
   $('serviceCouncillorBack').onclick = () => {
     const ctx = contexts.get(councillor);
     const unsaved = ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || $('sd-description')?.value || $('sd-area')?.value);
@@ -287,20 +273,20 @@
   };
 
   function openLeaderWorkspace(pane, nav) {
-    const existing = contexts.get(leader);
-    if (!leader.hidden && existing?.busy) return;
+    let ctx = contexts.get(leader);
+    if (!leader.hidden && ctx?.busy) return;
+    if (!leaderToken) return signIn(ctx);
     setLeaderNavCurrent(nav);
     if (leader.hidden) {
       for (const id of ['leaderDashboardView', 'leaderReportsView', 'leaderMeetingView', 'leaderWardDetailView', 'leaderCampaignDetailView']) $(id).hidden = true;
       showLeaderChrome(false);
       leader.hidden = false;
-      const ctx = reset(leader);
-      ctx.issuePane = pane;
-      return signIn(ctx);
+      ctx = reset(leader);
     }
-    existing.issuePane = pane;
-    if (!existing.token) return signIn(existing);
-    return run(existing, nav, () => pane === 'inventory' ? inventory.open(existing) : issues.list(existing));
+    ctx.token = leaderToken;
+    ctx.issuePane = pane;
+    draw(ctx, pane === 'inventory' ? 'Inventory' : 'Service delivery', '', '<p role="status">Loading…</p>');
+    return run(ctx, nav, () => pane === 'inventory' ? inventory.open(ctx) : issues.list(ctx));
   }
   $('leaderNavService').onclick = () => openLeaderWorkspace('issues', $('leaderNavService'));
   $('leaderNavInventory').onclick = () => openLeaderWorkspace('inventory', $('leaderNavInventory'));

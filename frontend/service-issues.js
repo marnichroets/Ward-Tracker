@@ -1,5 +1,5 @@
 'use strict';
-window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, copy, raw, calendar}) {
+window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, copy, raw}) {
   const prefix = '/issues';
   const fixed = {bulk: 'Amathole District Municipality', reticulation: 'Amathole District Municipality', eskom: 'Eskom'};
   const supplies = {
@@ -264,7 +264,7 @@ function reviewContact(ctx, row) {
       <span>${kind(row)}${row.municipality ? ` · ${escape(row.municipality)}` : ''}${ctx.leader ? ` · ${escape(row.owner_name)}` : ''}</span></span>
       ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>` : '<p class="sd-empty">No issues match this view.</p>'}</section>`,
       `${ctx.leader ? action('eskom-register', 'Eskom escalation queue', 'primary') : action('issue-home', 'Report a fault', 'primary')}
-      ${action('inventory', 'Inventory', 'outline')}${action('issue-contacts', 'Reporting contacts', 'outline')}${action('issue-calendar', 'Calendar', 'outline')}${action('lock', 'Lock workspace', 'link')}`);
+      ${action('inventory', 'Inventory', 'outline')}${action('issue-contacts', 'Reporting contacts', 'outline')}${ctx.leader ? '' : action('lock', 'Sign out of service delivery', 'link')}`);
   }
 
   function confirmation(row) {
@@ -451,9 +451,6 @@ function reviewContact(ctx, row) {
           return copyMessage(ctx, model(ctx.issueDraft, form));
         }
         case 'issue-copy': return copyMessage(ctx, ctx.issue);
-        case 'issue-calendar':
-          if (!ctx.token) { ctx.issuePane = 'calendar'; return login(ctx); }
-          return calendar(ctx);
         case 'issue-evidence-get': {
           const response = await raw(ctx, `${prefix}/${ctx.issue.id}/evidence`);
           const link = document.createElement('a');

@@ -144,7 +144,8 @@
   }
 
   function open(scope, headers, back, initialDay) {
-    const endpoint = scope === 'councillor' ? '/api/service-delivery/calendar' : `/api/${scope}/operations-calendar`;
+    if (!['leader','admin'].includes(scope)) return;
+    const endpoint = `/api/${scope}/operations-calendar`;
     view = {scope, headers, back, day: initialDay || today(), endpoint, mode: 'month',
       kind: '', town: '', status: '', person: '', events: [], request: 0};
     show('screenOperationsCalendar');

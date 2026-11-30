@@ -120,7 +120,10 @@ def test_calendar_tracks_reporting_followup_and_resolution_without_customer_fiel
     later = client.post(url + "/follow-up", headers=owner, json={
         "version": schedule["version"], "note": "Rescheduled", "next_at": (NOW + timedelta(days=3)).isoformat(),
     }).json()
-    updated = events(client, owner, BASE + "/calendar")
+    assert client.get(BASE + "/calendar?start=2026-11-23&end=2026-12-05", headers=owner).status_code == 403
+    assert client.get("/api/leader/operations-calendar?start=2026-11-23&end=2026-12-05", headers=owner).status_code == 401
+    assert client.get("/api/admin/operations-calendar?start=2026-11-23&end=2026-12-05", headers=owner).status_code == 401
+    updated = events(client, legacy)
     assert sorted(row["kind"] for row in updated) == ["followup", "report"]
     assert next(row["day"] for row in updated if row["kind"] == "followup") == "2026-12-02"
     assert PRIVATE not in str(updated)

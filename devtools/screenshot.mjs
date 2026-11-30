@@ -77,8 +77,8 @@ const serviceHelpers = `
   const localDateTime = (hours) => new Date(Date.now() + hours * 3600000 + 7200000).toISOString().slice(0, 16);`;
 const serviceLeader = `const root = '#leaderServiceView';` + serviceHelpers + `
   document.getElementById('leaderNavService').click();
-  await unlock('local-kevin-service-demo');
-  await waitFor(root + ' .sd-case-list');`;
+  await waitFor(root + ' .sd-case-list');
+  if(document.querySelector(root+' [data-form="login"]'))throw new Error('Unexpected second leadership login');`;
 const serviceCouncillor = candidateSignIn + `const root = '#serviceCouncillorMount';` + serviceHelpers + `
   document.getElementById('serviceCouncillorOpen').click();
   await waitFor(root + ' [data-sd="issue-service"]');`;
@@ -304,7 +304,8 @@ export const SCENARIOS = {
   // form already in that week; saves land on that week's list with a
   // confirmation naming the week and day.
   'candidate-home-large-phone': { vp: LARGE_PHONE, hash: '', waitFor: '#whoName', actions: candidateSignIn + `
-    for(const id of ['serviceCouncillorOpen','serviceCouncillorCalendar','myInventory']){
+    if(document.getElementById('serviceCouncillorCalendar'))throw new Error('Councillor calendar visible');
+    for(const id of ['serviceCouncillorOpen','myInventory']){
       const target=document.getElementById(id);
       if(!target || target.getBoundingClientRect().height<44)throw new Error('Missing accessible workspace destination '+id);
     }
@@ -312,8 +313,8 @@ export const SCENARIOS = {
   'leader-inventory-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: `const root = '#leaderServiceView';` + serviceHelpers + `
       document.getElementById('leaderNavInventory').click();
-      await unlock('local-kevin-service-demo');
       await waitFor(root+' [data-sd="inventory-pdf"]');
+      if(document.querySelector(root+' [data-form="login"]'))throw new Error('Unexpected second leadership login');
       await expect('h1','Constituency inventory');
       document.getElementById('leaderNavService').click();
       await waitFor(root+' .sd-case-list');

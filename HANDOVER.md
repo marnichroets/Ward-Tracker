@@ -78,3 +78,7 @@ Added a Windows x64 packaging workflow for the existing synthetic local server, 
 ### Temporary browser acceptance
 
 Bounded test-only session on public repository's standard GitHub-hosted runner using Cloudflare Quick Tunnel (free temporary development preview). No production secrets are passed to the synthetic server, no real records, no persistent hosting. The session ends after twelve minutes. Do not enter real personal information or send external fault reports in the demo. Added browser activation guard to draft unload warning to avoid calling a browser confirmation when user interaction has not occurred; real user draft protection remains.
+
+### Leadership single sign-in and calendar visibility
+
+The existing verified leadership JWT now authorizes the service and inventory API directly. No separate leadership prompt or workspace lock is shown. Existing service tokens remain compatible; individual councillor codes and role-based checks remain in place. Constituency calendar access is restricted on the server as well as in the interface. Added tests for direct leadership access, invalid tokens, and councillor calendar denial. No existing data or PIN changes.
