@@ -329,7 +329,7 @@ function reviewContact(ctx, row) {
 
   function escalation(row) {
     if (row.supply !== 'eskom' || row.hazard || !row.reported_at || row.resolved_at) return '';
-    if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>${row.escalation.status==='actioned'?'Kevin has escalated this fault. It is still outstanding until confirmed fixed.':row.escalation.status==='resolved'?'Escalation closed. Confirm the original fault resolution if necessary.':'Sent to Kevin. Awaiting his action.'}</p></section>`;
+    if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>${row.escalation.status==='actioned'?'Kevin has escalated this fault. It is still outstanding until confirmed fixed.':row.escalation.status==='resolved'?'Escalation closed. Confirm the original fault resolution if necessary.':'Added to Kevin’s Ward Tracker queue. Awaiting his review.'}</p></section>`;
     if(row.channel !== 'whatsapp') return '<section class="sd-panel"><h2>Eskom escalation</h2><p>The standard queue requires a confirmed Eskom WhatsApp report. Follow up directly with the provider for other reporting channels.</p></section>';
     const eligible = new Date(new Date(row.reported_at).getTime() + 72 * 3600000);
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
