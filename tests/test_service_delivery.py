@@ -152,13 +152,16 @@ def test_passwordless_roster_access_is_owner_scoped_and_kevin_keeps_his_pin_sess
     row = first.json()
     assert row["ward"] == "Ward 4" and row["municipality"] == "Amahlathi"
     assert submit(client, one, request_id=request_id).json()["id"] == row["id"]
+    assert submit(client, one, escalation=fields(reference=REFERENCE.lower()), request_id=uuid4()).json()["id"] == row["id"]
     url = BASE + "/escalations/" + row["id"]
     assert client.get(url, headers=legacy_leader).status_code == 200
     assert client.get(url).status_code == 401
     assert client.get(url, headers=bearer("invalid-token")).status_code == 401
     assert client.get(url, headers=legacy_admin).status_code == 401
     assert client.get(url, headers=two).status_code == 404
-    assert client.get(url, headers=one).json()["reference"] == REFERENCE
+    owner_detail = client.get(url, headers=one)
+    assert owner_detail.status_code == 200
+    assert all(value not in owner_detail.text for value in (REFERENCE, METER, PRIVATE))
     assert client.get(url, headers=lead).json()["meter"] == METER
     assert client.get(BASE + "/escalations", headers=two).json()["requests"] == []
     listing = client.get(BASE + "/escalations", headers=lead)

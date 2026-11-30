@@ -1,5 +1,6 @@
 
 """Authenticated access to the Eskom escalation register."""
+import hashlib
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
@@ -19,6 +20,7 @@ import service_issues as si
 from inventory import router_for as inventory_router
 
 LIST_FIELDS = ("area", "ward", "municipality", "status", "created_at", "owner_name")
+OWNER_FIELDS = (*LIST_FIELDS, "eligible_at", "version")
 DETAIL_FIELDS = (*LIST_FIELDS, "reported_at", "eligible_at", "reference", "meter", "description",
                  "updated_at", "updated_by", "version", "actioned_at", "resolved_at", "issue_id")
 
@@ -145,12 +147,13 @@ def router_for(*, database, roster, require_admin, decode, issue, prepare_image,
     async def create_escalation(body: Create, actor: dict = Depends(access)):
         if actor["leader"]:
             raise HTTPException(403, "Only councillors can submit Eskom escalation requests.")
-        request_id = ObjectId(digest(sd.request_key(actor["owner_id"], body.escalation.reference))[:24])
+        key = sd.request_key(actor["owner_id"], body.escalation.reference)
+        request_id = ObjectId(hashlib.sha256(key.encode("utf-8")).hexdigest()[:24])
         previous = await escalations().find_one({"_id": request_id, "owner_id": actor["owner_id"]})
         if not previous:
             previous = await escalations().find_one({"owner_id": actor["owner_id"], "reference": body.escalation.reference})
         if previous:
-            return serialize(previous, DETAIL_FIELDS)
+            return serialize(previous, OWNER_FIELDS)
         now = sd.now_utc()
         try:
             fields = sd.escalation_fields(body.escalation, now)
@@ -165,7 +168,7 @@ def router_for(*, database, roster, require_admin, decode, issue, prepare_image,
             await escalations().insert_one(doc)
         except DuplicateKeyError:
             doc = await scoped(str(request_id), actor)
-        return serialize(doc, DETAIL_FIELDS)
+        return serialize(doc, OWNER_FIELDS)
 
     @router.get("/escalations/{escalation_id}")
     async def get_escalation(escalation_id: str, actor: dict = Depends(access)):
@@ -174,7 +177,7 @@ def router_for(*, database, roster, require_admin, decode, issue, prepare_image,
         if linked and linked.get("resolved_at"):
             await sync_resolved_escalation(escalations(), linked)
             doc = await scoped(escalation_id, actor)
-        return serialize(doc, DETAIL_FIELDS)
+        return serialize(doc, DETAIL_FIELDS if actor["leader"] else OWNER_FIELDS)
 
     @router.patch("/escalations/{escalation_id}/status")
     async def update_status(escalation_id: str, body: sd.StatusInput, actor: dict = Depends(access)):

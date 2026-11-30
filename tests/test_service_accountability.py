@@ -115,6 +115,7 @@ def test_reticulation_requires_confirmation_and_evidence_is_private(app):
     uploaded = client.put(url + "/evidence", headers=own, content=stream.getvalue())
     assert uploaded.status_code == 200 and uploaded.json()["has_evidence"]
     assert client.get(url + "/evidence", headers=other).status_code == 404
+    assert client.get(url + "/evidence", headers=own).status_code == 403
     downloaded = client.get(url + "/evidence", headers=kevin)
     assert downloaded.status_code == 200 and downloaded.headers["Cache-Control"] == "no-store"
     assert Image.open(io.BytesIO(downloaded.content)).size == (12, 12)
@@ -205,7 +206,7 @@ def test_eskom_reference_can_be_supplied_later_without_rewriting_original_report
     accepted = client.post(url + "/escalate", headers=own, json={"meter": METER, "reference": "LATE-REF", "ward": "Ward 4"})
     assert accepted.status_code == 201, accepted.text
     original = client.get(url, headers=own).json()
-    assert original["no_reference"] and not original["reference"]
+    assert original["no_reference"] and not original["has_reference"]
     assert original["escalation"]["id"] == accepted.json()["id"]
 
 
@@ -285,9 +286,10 @@ def test_shared_resolution_and_automatic_followup(app, by_leader):
     report = confirmation(row, channel="whatsapp", reference="SYNTH-RESOLVE", no_reference=False,
                           reported_at=(NOW - timedelta(hours=73)).isoformat(), meter=METER)
     reported = client.post(url + "/confirm", headers=own, json=report).json()
-    assert reported["meter"] == METER
+    assert reported["has_meter"] and reported["has_reference"]
+    assert "meter" not in reported and "reference" not in reported and "description" not in reported
     assert reported["followup_at"] == sd.iso(NOW - timedelta(hours=1))
-    request = client.post(url + "/escalate", headers=own, json={"meter": METER})
+    request = client.post(url + "/escalate", headers=own, json={})
     assert request.status_code == 201, request.text
     esc_url = BASE + "/escalations/" + request.json()["id"]
     assert client.patch(esc_url + "/status", headers=kevin, json={"version":1,"status":"resolved"}).status_code == 422

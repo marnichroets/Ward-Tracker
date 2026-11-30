@@ -1,6 +1,6 @@
 """Security and privacy tests for individually authenticated PHO viewers."""
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
@@ -88,6 +88,7 @@ def test_pho_dashboard_exposes_aggregate_constituency_data_only(pho_app):
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["scope"]["constituency"] == main.CONSTITUENCY
+    assert data["scope"]["service_totals"] == "lifetime"
     assert "not provincial totals" in data["scope"]["notice"].lower()
     assert data["service_issues"]["captured"] == 1
     assert data["service_issues"]["outstanding"] == 1
@@ -121,4 +122,11 @@ def test_pho_login_is_rate_limited_after_five_failed_attempts(pho_app):
     for _ in range(5):
         assert client.post("/api/pho/login", json=bad).status_code == 401
     assert client.post("/api/pho/login", json=bad).status_code == 429
+
+
+def test_expired_pho_session_is_rejected(pho_app):
+    client, _, _ = pho_app
+    token = main.make_role_token("pho_viewer", sub="pho.viewer", token_version=1,
+                                 exp=datetime.now(timezone.utc) - timedelta(minutes=1))
+    assert client.get("/api/pho/dashboard", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 

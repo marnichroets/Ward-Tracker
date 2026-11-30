@@ -359,10 +359,10 @@ function reviewContact(ctx, row) {
       ${new Date() < eligible
         ? `<p>Wait until <strong>${escape(stamp(eligible))}</strong> (72 hours after reporting). If service is restored sooner, mark it resolved above.</p>`
         : `<p>72 hours have passed. Check that the fault is still outstanding, and include the original WhatsApp screenshot if available. Kevin needs the reference, meter number, location and fault description.</p><form data-form="issue-escalate">
-        ${[['reference', 'Eskom reference number'], ['ward', 'Ward'], ['municipality', 'Municipality']].filter(([key]) => !row[key])
+        ${[['reference', 'Eskom reference number'], ['ward', 'Ward'], ['municipality', 'Municipality']].filter(([key]) => !row[key] && !(key === 'reference' && row.has_reference))
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
-        <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false" value="${escape(row.meter || '')}"></div>
+        ${row.has_meter ? '<p>Meter number already recorded.</p>' : '<div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false"></div>'}
         <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Submit to Kevin’s escalation queue</button></form>
         <p class="sd-safety-note">This adds the request to Kevin’s Ward Tracker queue for review. Kevin must open Ward Tracker to see it; no WhatsApp or email notification is sent.</p>`}</section>`;
   }
@@ -373,7 +373,8 @@ function reviewContact(ctx, row) {
     const facts = [
       ['Authority', row.authority || 'Awaiting confirmation'], ['Municipality', row.municipality], ['Ward', row.ward],
       ['External report', stamp(row.reported_at)], ['Channel', channels[row.channel]], ['Official', row.official],
-      ['Reference', row.reference || (row.no_reference ? 'No reference provided' : '')], ['Meter number', row.meter],
+      ['Reference', row.reference || (row.has_reference ? 'Recorded' : row.no_reference ? 'No reference provided' : '')],
+      ['Meter number', row.meter || (row.has_meter ? 'Recorded' : '')],
       ['Verified by', row.verified_by && `${row.verified_by} · ${stamp(row.verified_at)}`],
       ['Next follow-up', row.reported_at && !row.resolved_at ? stamp(nextFollowup(row)) : ''], ['Resolved', stamp(row.resolved_at)],
     ];
@@ -382,7 +383,7 @@ function reviewContact(ctx, row) {
       <div class="sd-case-heading"><h2>Issue details</h2>${stateBadge(row)}</div><p class="sd-description">${escape(row.description)}</p>
       <dl class="sd-details">${facts.filter(([, val]) => val).map(([label, val]) => `<div><dt>${escape(label)}</dt><dd>${escape(val)}</dd></div>`).join('')}</dl>
       ${!ctx.leader ? routing(ctx, row) : ''}
-      <div class="sd-actions">${!ctx.leader ? action('issue-copy', 'Copy reporting message') : ''}
+      <div class="sd-actions">${!ctx.leader && row.description ? action('issue-copy', 'Copy reporting message') : ''}
       ${!ctx.leader && !row.reported_at ? action('issue-edit', 'Edit draft', 'link') : ''}</div>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>
       ${!ctx.leader && !row.reported_at ? confirmation(row) : ''}
@@ -393,7 +394,7 @@ function reviewContact(ctx, row) {
         <textarea id="sd-proof" name="source" rows="2" maxlength="1200" required placeholder="For example, confirmation from the authority…"></textarea></div>
         <button class="btn outline">Mark independently verified</button></form></details>` : ''}</div>
       <div class="sd-stack"><section class="sd-panel"><h2>Supporting evidence</h2>
-        ${row.has_evidence ? action('issue-evidence-get', 'Download evidence image') : !ctx.leader ?
+        ${row.has_evidence ? (ctx.leader ? action('issue-evidence-get', 'Download evidence image') : '<p>Evidence attached for leadership review.</p>') : !ctx.leader ?
           `<form data-form="issue-evidence"><div class="field"><label for="sd-photo">Proof of report or fault (optional image, up to 4 MB)</label>
           <input id="sd-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></div>
           <button class="btn outline">Attach evidence</button></form>` : '<p>No evidence attached.</p>'}</section>
@@ -441,7 +442,7 @@ function reviewContact(ctx, row) {
       'issue-followup': ['follow-up', {version, note: data.get('note'), next_at: dateValue(data.get('next'))}, 'Follow-up saved.'],
       'issue-resolve': ['resolve', {version, note: [data.get('source'),data.get('note')].filter(Boolean).join(' — ')}, 'Resolution recorded. Any linked escalation has been closed.'],
       'issue-verify': ['verify', {version, source: data.get('source')}, 'Independent verification recorded.'],
-      'issue-escalate': ['escalate', {meter: data.get('meter'), reference: data.get('reference') || '',
+      'issue-escalate': ['escalate', {meter: data.get('meter') || '', reference: data.get('reference') || '',
         ward: data.get('ward') || '', municipality: data.get('municipality') || ''}, 'Escalation request added to Kevin’s Ward Tracker queue.'],
     };
     if (name === 'issue-evidence') {

@@ -1598,12 +1598,14 @@ async def pho_dashboard(preset: str = "last_4_weeks", _: dict = Depends(require_
     # PHO receives constituency-level aggregates only. Never return the
     # candidate activity list, individual service cases, resident details,
     # meter numbers, Eskom references, or evidence.
-    issue_rows = [row async for row in db[service_issues.COLLECTION].find({})]
+    issue_rows = [row async for row in db[service_issues.COLLECTION].find(
+        {}, {"reported_at": 1, "verified_at": 1, "resolved_at": 1},
+    )]
     issue_summary = service_issues.summarize(issue_rows)
     issue_summary["outstanding"] = sum(
         1 for row in issue_rows if row.get("reported_at") and not row.get("resolved_at")
     )
-    escalation_rows = [row async for row in db[service_delivery.COLLECTION].find({})]
+    escalation_rows = [row async for row in db[service_delivery.COLLECTION].find({}, {"status": 1})]
     statuses = [row.get("status") for row in escalation_rows]
     eskom_summary = {
         "total": sum(1 for status in statuses if status in {"new", "actioned", "resolved"}),
@@ -1617,6 +1619,7 @@ async def pho_dashboard(preset: str = "last_4_weeks", _: dict = Depends(require_
     return {
         "scope": {
             "constituency": CONSTITUENCY,
+            "service_totals": "lifetime",
             "notice": f"Live {CONSTITUENCY} Constituency records only. These are not provincial totals.",
         },
         "period": dashboard["period"],

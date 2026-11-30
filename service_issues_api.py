@@ -16,7 +16,7 @@ from service_contacts import register_contact_routes
 LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority", "owner_name",
                "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard")
 DETAIL_FIELDS = (*LIST_FIELDS, "description", "channel", "official", "reference", "no_reference",
-                 "verified_by", "version", "history", "meter")
+                 "verified_by", "version", "history", "meter", "supplier_confirmed")
 
 
 async def sync_resolved_escalation(collection, issue):
@@ -56,9 +56,17 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
     def summary(doc):
         return {"id": str(doc["_id"]), **{key: doc.get(key) for key in LIST_FIELDS}}
 
-    def detail(doc):
-        return {**summary(doc), **{key: doc.get(key) for key in DETAIL_FIELDS if key not in LIST_FIELDS},
+    def detail(doc, actor):
+        private = {"meter", "reference", "official", "description", "history"} if not actor["leader"] else set()
+        result = {**summary(doc), **{key: doc.get(key) for key in DETAIL_FIELDS if key not in LIST_FIELDS and key not in private},
                 "has_evidence": bool(doc.get("evidence"))}
+        if not actor["leader"]:
+            result.update(has_reference=bool(doc.get("reference")), has_meter=bool(doc.get("meter")))
+            result["history"] = [{k: v for k, v in event.items() if k in {"at", "type", "actor", "scheduled_for"}}
+                                 for event in doc.get("history", [])]
+            if not doc.get("reported_at"):
+                result["description"] = doc.get("description")
+        return result
 
     async def scoped(issue_id, actor):
         if not ObjectId.is_valid(issue_id):
@@ -115,7 +123,7 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         oid = ObjectId(digest[:24])
         existing = await collection().find_one({"_id": oid, "owner_id": actor["owner_id"]})
         if existing:
-            return detail(existing)
+            return detail(existing, actor)
         now = sd.iso(sd.now_utc())
         doc = {
             **checked(si.checked_fields, body, actor), "_id": oid, "owner_id": actor["owner_id"],
@@ -126,14 +134,14 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
             await collection().insert_one(doc)
         except DuplicateKeyError:
             doc = await scoped(str(oid), actor)
-        return detail(doc)
+        return detail(doc, actor)
 
     @router.get("/issues/{issue_id}")
     async def get_issue(issue_id: str, actor: dict = Depends(access)):
         doc = await scoped(issue_id, actor)
         await sync_resolved_escalation(escalations(), doc)
         linked = await escalations().find_one({"issue_id": str(doc["_id"])}, {"status": 1})
-        return {**detail(doc), "escalation": {"id": str(linked["_id"]), "status": linked["status"]} if linked else None}
+        return {**detail(doc, actor), "escalation": {"id": str(linked["_id"]), "status": linked["status"]} if linked else None}
 
     @router.put("/issues/{issue_id}")
     async def edit_draft(issue_id: str, body: si.EditIssue, actor: dict = Depends(access)):
@@ -142,7 +150,7 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         doc = await scoped(issue_id, actor)
         if doc.get("reported_at"):
             raise HTTPException(409, "A confirmed report is preserved in the history. Add a follow-up to record a correction.")
-        return detail(await update(doc, body.version, checked(si.checked_fields, body, actor), actor, "Draft updated"))
+        return detail(await update(doc, body.version, checked(si.checked_fields, body, actor), actor, "Draft updated"), actor)
 
     @router.post("/issues/{issue_id}/confirm")
     async def confirm_report(issue_id: str, body: si.ConfirmReport, actor: dict = Depends(access)):
@@ -152,11 +160,11 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         fields = checked(si.checked_report, doc, body, sd.now_utc())
         if doc.get("reported_at"):
             if all((doc.get(k) or "") == v if k == "meter" else doc.get(k) == v for k, v in fields.items()):
-                return detail(doc)
+                return detail(doc, actor)
             raise HTTPException(409, "The original external report has already been confirmed.")
         hours = 0 if doc.get("hazard") else (72 if doc["supply"] == "eskom" else 24)
         fields["followup_at"] = sd.iso(body.reported_at + timedelta(hours=hours))
-        return detail(await update(doc, body.version, fields, actor, "External report confirmed by councillor"))
+        return detail(await update(doc, body.version, fields, actor, "External report confirmed by councillor"), actor)
 
     @router.post("/issues/{issue_id}/verify")
     async def verify_report(issue_id: str, body: si.VerifyReport, actor: dict = Depends(access)):
@@ -166,7 +174,7 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         if not doc.get("reported_at") or doc.get("verified_at"):
             raise HTTPException(409, "Only a confirmed report that has not yet been verified can be verified.")
         fields = {"verified_at": sd.iso(sd.now_utc()), "verified_by": actor["name"]}
-        return detail(await update(doc, body.version, fields, actor, "Independently verified", body.source))
+        return detail(await update(doc, body.version, fields, actor, "Independently verified", body.source), actor)
 
     @router.post("/issues/{issue_id}/follow-up")
     async def add_followup(issue_id: str, body: si.FollowUp, actor: dict = Depends(access)):
@@ -179,7 +187,7 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
             raise HTTPException(422, "Schedule the next follow-up in the future.")
         next_at = sd.iso(body.next_at or (sd.now_utc() + timedelta(hours=24)))
         event = "Follow-up scheduled or updated" if next_at else "Follow-up recorded"
-        return detail(await update(doc, body.version, {"followup_at": next_at}, actor, event, body.note))
+        return detail(await update(doc, body.version, {"followup_at": next_at}, actor, event, body.note), actor)
 
     @router.post("/issues/{issue_id}/resolve")
     async def resolve_issue(issue_id: str, body: si.ResolveIssue, actor: dict = Depends(access)):
@@ -188,11 +196,11 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
             raise HTTPException(409, "Only a confirmed report can be marked resolved.")
         if doc.get("resolved_at"):
             await sync_resolved_escalation(escalations(), doc)
-            return detail(doc)
+            return detail(doc, actor)
         fields = {"resolved_at": sd.iso(sd.now_utc()), "followup_at": None}
         saved = await update(doc, body.version, fields, actor, "Issue resolved", body.note)
         await sync_resolved_escalation(escalations(), saved)
-        return detail(saved)
+        return detail(saved, actor)
 
     @router.put("/issues/{issue_id}/evidence")
     async def attach_evidence(issue_id: str, request: Request, actor: dict = Depends(access)):
@@ -213,11 +221,13 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         if size > si.MAX_EVIDENCE:
             raise HTTPException(413, "Choose a smaller evidence image.")
         fields = {"evidence": {"data": payload, "mime": mime, "filename": filename}}
-        return detail(await update(doc, doc["version"], fields, actor, "Evidence attached"))
+        return detail(await update(doc, doc["version"], fields, actor, "Evidence attached"), actor)
 
     @router.get("/issues/{issue_id}/evidence")
     async def evidence(issue_id: str, actor: dict = Depends(access)):
         doc = await scoped(issue_id, actor)
+        if not actor["leader"]:
+            raise HTTPException(403, "Leadership access is required to download evidence.")
         file = doc.get("evidence")
         if not file:
             raise HTTPException(404, "No evidence image is attached.")
@@ -241,9 +251,11 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
         if not all(recorded.values()):
             raise HTTPException(422, "The Eskom reference, area, ward, municipality and fault description are required.")
         now = sd.now_utc()
+        if not (doc.get("meter") or body.meter):
+            raise HTTPException(422, "An Eskom meter number is required.")
         escalation = sd.EscalationInput(
             **{key: doc[key] for key in ("reported_at", "area", "description")}, **recorded,
-            meter=body.meter, whatsapp_confirmed=True, unresolved=True, immediate_hazard=False,
+            meter=doc.get("meter") or body.meter, whatsapp_confirmed=True, unresolved=True, immediate_hazard=False,
         )
         fields = checked(sd.escalation_fields, escalation, now)
         # Same canonical key across direct and issue-linked submissions. Legacy

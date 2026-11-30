@@ -73,7 +73,7 @@ class ResolveIssue(StrictModel):
 
 
 class RequestEscalation(StrictModel):
-    meter: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9 /-]{0,119}$")]
+    meter: Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")] = ""
     reference: Short = ""
     ward: Short = ""
     municipality: Short = ""

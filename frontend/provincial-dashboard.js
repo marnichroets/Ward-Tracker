@@ -57,8 +57,8 @@
         `<section class='pho-live-grid'><article class='pho-live-panel pho-live-trend'><header><div><h2>Activity trend</h2><p>Recorded activities by week</p></div></header>${trendHtml}</article>` +
         `<article class='pho-live-panel'><header><div><h2>Activity mix</h2><p>Types of activity in the selected period</p></div></header>${mixHtml}</article></section>` +
         `<section class='pho-live-panel'><header><div><h2>Municipality overview</h2><p>Aggregate reporting only</p></div></header><div class='pho-live-municipalities'>${municipalityHtml}</div></section>` +
-        `<section class='pho-live-grid'><article class='pho-live-panel'><header><div><h2>Service Delivery</h2><p>Current fault register totals · all recorded reports</p></div></header><div class='pho-live-counts'>${issueHtml}</div></article>` +
-        `<article class='pho-live-panel'><header><div><h2>Eskom escalations</h2><p>Current escalation register · all recorded requests</p></div></header><div class='pho-live-counts'>${eskomHtml}</div></article></section>` +
+        `<section class='pho-live-grid'><article class='pho-live-panel'><header><div><h2>Service Delivery</h2><p>Lifetime totals across all recorded faults. Period filter applies to activities only.</p></div></header><div class='pho-live-counts'>${issueHtml}</div></article>` +
+        `<article class='pho-live-panel'><header><div><h2>Eskom escalations</h2><p>Lifetime totals across all recorded escalation requests.</p></div></header><div class='pho-live-counts'>${eskomHtml}</div></article></section>` +
         `<p class='pho-live-footer'>No individual councillor records, resident details, meter numbers or report references are displayed. Updated <time id='phoUpdated'></time>.</p>`;
     }
 
