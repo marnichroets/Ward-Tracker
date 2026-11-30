@@ -5,6 +5,7 @@
   const endpoint = '/escalations';
   const leader = $('leaderServiceView');
   const councillor = $('serviceCouncillorMount');
+  const coordinator = $('coordinatorInventoryMount');
   const escape = escapeHtml;
   const labels = {new: 'New', actioned: 'Actioned', resolved: 'Resolved'};
   const sdf = new Intl.DateTimeFormat('en-ZA', {timeZone: 'Africa/Johannesburg', dateStyle: 'medium', timeStyle: 'short'});
@@ -15,13 +16,14 @@
   const contexts = new Map();
 
   function reset(root) {
-    const ctx = {root, leader: root === leader, token: '', issuePane: 'issues', filter: null};
+    const ctx = {root, leader: root === leader, coordinator: root === coordinator, token: '', issuePane: 'issues', filter: null};
     root.replaceChildren();
     contexts.set(root, ctx);
     return ctx;
   }
   reset(leader);
   reset(councillor);
+  reset(coordinator);
 
   function draw(ctx, title, subtitle, content, controls = '') {
     if (contexts.get(ctx.root) !== ctx) return;
@@ -39,7 +41,7 @@
     if (error) { el.tabIndex = -1; el.focus(); }
   }
 
-  const headers = (ctx) => ctx.leader ? leaderHeaders() : ({Authorization: 'Bearer ' + ctx.token});
+  const headers = (ctx) => ctx.coordinator ? adminHeaders() : ctx.leader ? leaderHeaders() : ({Authorization: 'Bearer ' + ctx.token});
   const json = (ctx, route, method = 'GET', body) => api(path + route, {
     method, headers: headers(ctx), ...(body ? {body: JSON.stringify(body)} : {}),
   });
@@ -64,6 +66,11 @@
   }
 
   function signIn(ctx, notice) {
+    if (ctx.coordinator) {
+      adminToken = null;
+      localStorage.removeItem('adminToken');
+      return openPin('admin');
+    }
     if (ctx.leader) {
       leaderToken = null;
       localStorage.removeItem('leaderToken');
@@ -92,7 +99,6 @@
     if (ctx.issueDraft) return issues.saveDraft(ctx);
     if (ctx.issuePane === 'contacts') return issues.openContacts(ctx);
     if (ctx.issuePane === 'eskom') return list(ctx);
-    if (ctx.issuePane === 'inventory') return inventory.open(ctx);
     return issues.list(ctx);
   }
 
@@ -237,7 +243,7 @@
     return detail(ctx, 'Escalation status updated.');
   }
 
-  for (const root of [leader, councillor]) {
+  for (const root of [leader, councillor, coordinator]) {
     root.addEventListener('click', (event) => {
       const button = event.target.closest('[data-sd]');
       const ctx = contexts.get(root);
@@ -259,9 +265,20 @@
     show('screenServiceDelivery');
     issues.open(reset(councillor));
   };
-  $('myInventory').onclick = () => {
-    show('screenServiceDelivery');
-    inventory.open(reset(councillor));
+  $('coordinatorInventoryOpen').onclick = () => {
+    const ctx = reset(coordinator);
+    if (!adminToken) return signIn(ctx);
+    ctx.token = adminToken;
+    show('screenCoordinatorInventory');
+    draw(ctx, 'Constituency inventory', '', '<p role="status">Loading…</p>');
+    return run(ctx, null, () => inventory.open(ctx));
+  };
+  $('coordinatorInventoryBack').onclick = (event) => {
+    event.preventDefault();
+    if (contexts.get(coordinator)?.busy) return;
+    reset(coordinator);
+    show('screenAdmin');
+    $('coordinatorInventoryOpen').focus();
   };
   $('serviceCouncillorBack').onclick = () => {
     const ctx = contexts.get(councillor);
