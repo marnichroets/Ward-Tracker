@@ -1,0 +1,72 @@
+name: Temporary synthetic browser acceptance test
+on:
+  push:
+    branches: [dev/executive-takeover]
+    paths:
+      - '.github/workflows/temporary-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ward-tracker-temporary-acceptance
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install demo dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Start isolated synthetic acceptance session
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Deliberately pass only the minimum environment; no GitHub credentials,
+          # production settings, real database access or deployment secrets.
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" WARD_TRACKER_LOCAL_PORT=8765 python -u devtools/local_server.py > "$RUNNER_TEMP/demo.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/demo.pid"
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8765/ -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/demo.html"; then break; fi
+            sleep 1
+          done
+          grep -qi '^x-ward-tracker-environment: local-synthetic' "$RUNNER_TEMP/headers"
+          grep -q 'local-synthetic' "$RUNNER_TEMP/demo.html"
+          curl -fsSL --retry 2 https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
+          chmod 700 "$RUNNER_TEMP/cloudflared"
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" "$RUNNER_TEMP/cloudflared" tunnel --no-autoupdate --url http://127.0.0.1:8765 > "$RUNNER_TEMP/tunnel.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/tunnel.pid"
+          for i in $(seq 1 45); do
+            URL=$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)
+            if [ -n "$URL" ] && curl -fsS --max-time 10 "$URL/" -D "$RUNNER_TEMP/public-headers" -o "$RUNNER_TEMP/public.html" && grep -qi '^x-ward-tracker-environment: local-synthetic' "$RUNNER_TEMP/public-headers"; then
+              mkdir -p "$RUNNER_TEMP/preview-link"
+              printf '%s\n' "$URL" > "$RUNNER_TEMP/preview-link/url.txt"
+              echo "PREVIEW_URL=$URL" >> "$GITHUB_ENV"
+              echo "PREVIEW_HOST=${URL#https://}" >> "$GITHUB_ENV"
+              echo "Verified synthetic acceptance URL: $URL"
+              break
+            fi
+            sleep 2
+          done
+          test -s "$RUNNER_TEMP/preview-link/url.txt"
+      - name: Publish verified temporary test URL
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-${{ env.PREVIEW_HOST }}
+          path: ${{ runner.temp }}/preview-link/url.txt
+          retention-days: 1
+      - name: Bounded manual browser acceptance window
+        shell: bash
+        run: |
+          # A short acceptance-testing session only, not continuous hosting.
+          # Explicitly shut down the tunnel and disposable server after 12 minutes.
+          trap 'kill "$(cat "$RUNNER_TEMP/tunnel.pid")" "$(cat "$RUNNER_TEMP/demo.pid")" 2>/dev/null || true' EXIT
+          for i in $(seq 1 72); do
+            curl -fsS --max-time 10 "$PREVIEW_URL/" -D "$RUNNER_TEMP/live-headers" -o /dev/null
+            grep -qi '^x-ward-tracker-environment: local-synthetic' "$RUNNER_TEMP/live-headers"
+            sleep 10
+          done

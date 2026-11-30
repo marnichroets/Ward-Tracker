@@ -311,7 +311,7 @@
   }).observe($('screenLeadership'), {attributes: true, attributeFilter: ['class']});
   window.addEventListener('beforeunload', (event) => {
     const ctx = contexts.get(councillor);
-    if (ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || $('sd-description')?.value || $('sd-area')?.value)) {
+    if (navigator.userActivation?.hasBeenActive !== false && ctx.issueDraft && (ctx.issueDraft.description || ctx.issueDraft.area || $('sd-description')?.value || $('sd-area')?.value)) {
       event.preventDefault(); event.returnValue = true;
     }
   });

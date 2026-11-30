@@ -74,3 +74,7 @@ Refined the reporting entry and draft layout, removed redundant calendar shortcu
 ### Stage 7: Portable preview packaging
 
 Added a Windows x64 packaging workflow for the existing synthetic local server, official Python embed runtime and pinned application requirements. The workflow verifies the portable runtime responds on loopback with synthetic configuration before publishing its artifact. No production deployment, remote database or hosting service is used. This is a portable alternative to online hosting, which remains blocked by unverified billing allowances. Package build and runtime verification pending CI completion.
+
+### Temporary browser acceptance
+
+Bounded test-only session on public repository's standard GitHub-hosted runner using Cloudflare Quick Tunnel (free temporary development preview). No production secrets are passed to the synthetic server, no real records, no persistent hosting. The session ends after twelve minutes. Do not enter real personal information or send external fault reports in the demo. Added browser activation guard to draft unload warning to avoid calling a browser confirmation when user interaction has not occurred; real user draft protection remains.
