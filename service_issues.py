@@ -79,39 +79,13 @@ class RequestEscalation(StrictModel):
 
 
 BUILT_IN_CONTACTS = {
-    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://www.eskom.co.za/distribution/alfred-chat-bot/", "telephone": "+27860037566", "whatsapp": "+27860037566"},
-    "Amathole District Municipality": {
-        "label": "Switchboard · 043 701 4000", "telephone": "+27437014000",
-        "url": "https://www.gov.za/about-government/contact-directory/ec-municipalities/amathole-district-municipality",
-    },
-    "Amahlathi Local Municipality": {
-        "label": "Engineering office · 043 683 5063", "telephone": "+27436835063", "backup_telephone": "+27436835000", "url": "https://amahlathi.gov.za/ova_sev/engineering/",
-    },
-    "Raymond Mhlaba Local Municipality": {
-        "label": "Electricity department · 046 645 7426", "telephone": "+27466457426", "backup_telephone": "+27466457477", "emergency_telephone": "+27466457427", "url": "https://www.raymondmhlaba.gov.za/home/contact_us",
-    },
+    "Eskom": {"label": "Alfred on WhatsApp · 0860 037 566", "url": "https://wa.me/27860037566", "whatsapp": "+27860037566"},
 }
 
 
 def contacts():
-    """Allow deployment owners to publish approved public office channels."""
-    try:
-        configured = json.loads(os.environ.get("SERVICE_DELIVERY_CONTACTS_JSON", "{}"))
-    except ValueError:
-        configured = {}
-    result = dict(BUILT_IN_CONTACTS)
-    if isinstance(configured, dict):
-        for authority, entry in configured.items():
-            if not isinstance(entry, dict):
-                continue
-            label, url = entry.get("label"), entry.get("url")
-            if isinstance(label, str) and isinstance(url, str) and url.startswith(("https://", "tel:", "mailto:")):
-                result[authority] = {**result.get(authority, {}), "label": label, "url": url}
-                for key in ("telephone", "backup_telephone", "emergency_telephone", "whatsapp"):
-                    number = entry.get(key)
-                    if isinstance(number, str) and number.startswith("+27") and len(number) == 12 and number[1:].isdigit():
-                        result[authority][key] = number
-    return result
+    """Only the WhatsApp channel supplied by the constituency leader."""
+    return dict(BUILT_IN_CONTACTS)
 
 
 def municipality_name(value):
@@ -128,7 +102,7 @@ def checked_fields(body, actor):
     ward = body.ward or actor.get("ward", "")
     authority = {
         "bulk": "Amathole District Municipality",
-        "reticulation": body.authority or "Amathole District Municipality",
+        "reticulation": body.authority,
         "eskom": "Eskom",
     }.get(body.supply, body.authority)
     if body.supply == "municipal" and not authority and municipality in {"Amahlathi", "Raymond Mhlaba"}:
