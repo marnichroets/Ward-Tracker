@@ -79,10 +79,114 @@ const serviceCouncillor = candidateSignIn + `const root = '#serviceCouncillorMou
 const operationsLeader = `const root = '#operationsCalendarMount';` + serviceHelpers + `
   document.getElementById('leaderNavCalendar').click();
   await waitFor('#op-content .op-period');`;
+const inventoryCoordinator = `const root = '#coordinatorInventoryMount';` + serviceHelpers + `
+  (await waitFor('#screenAdmin.active #coordTabReports')).click();
+  document.getElementById('coordinatorInventoryOpen').click();`;
+
+function serviceReportingFlow(service, supply, hours) {
+  return serviceCouncillor + `
+    await click('issue-service', ${JSON.stringify(service)});
+    const draft = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if ('${service}' === 'electricity') await expect('.sd-guidance', 'report it straight away');
+    set(draft, 'supply', ${JSON.stringify(supply)});
+    draft.elements.supply.dispatchEvent(new Event('change', {bubbles:true}));
+    if ('${service}' === 'electricity') draft.elements.supplier_confirmed.checked = true;
+    if ('${supply}' === 'reticulation') {
+      const authority = draft.elements.authority;
+      if (authority.value) throw new Error('Reticulation authority was preconfirmed');
+      authority.selectedIndex = 1;
+      authority.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+    if ('${supply}' === 'eskom' && !document.querySelector(root + ' a[href="https://wa.me/27860037566"]')) {
+      throw new Error('Approved Eskom WhatsApp link missing');
+    }
+    const area = 'Synthetic Chrome ${supply} ${hours} ' + Date.now();
+    set(draft, 'area', area);
+    set(draft, 'description', 'Synthetic fault affecting the community hall.');
+    draft.requestSubmit();
+    const confirm = await waitFor(root + ' [data-form="issue-confirm"]');
+    await expect('.sd-badge', 'Not yet reported');
+    set(confirm, 'reported', localDateTime(${hours}));
+    set(confirm, 'reference', 'Chrome-' + Date.now());
+    confirm.requestSubmit();
+    await waitFor(root + ' [data-form="issue-followup"]');
+    const escalation = document.querySelector(root + ' [data-form="issue-escalate"]');
+    if ('${supply}' === 'eskom' && ${hours} < -72) {
+      if (!escalation) throw new Error('Eligible Eskom escalation is unavailable');
+      set(escalation, 'meter', '12345678901');
+      escalation.querySelector('[type="checkbox"]').checked = true;
+      escalation.requestSubmit();
+      for(let i=0; i<50 && !document.querySelector(root).textContent.includes('Awaiting his review'); i++) await pause();
+      if (!document.querySelector(root).textContent.includes('Awaiting his review')) throw new Error('Escalation not saved');
+      return {confirmed:true, escalation:'submitted'};
+    }
+    if (escalation) throw new Error('An ineligible report offered escalation');
+    if ('${supply}' === 'eskom' && !document.querySelector(root).textContent.includes('Wait until')) throw new Error('Missing escalation threshold');
+    return {confirmed:true, escalation:'unavailable'};`;
+}
 
 // Each scenario: viewport, optional login, hash route, then optional
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
+  'service-reticulation-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('water','reticulation',-1)},
+  'service-municipal-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','municipal',-1)},
+  'service-eskom-wait-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-71)},
+  'service-eskom-submit-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-73)},
+  'inventory-create-reload-phone': {vp:PHONE, login:adminLogin, hash:'#admin', waitFor:'#coordTabReports',
+    actions: inventoryCoordinator + `
+      const name = 'Synthetic inventory holder ' + Date.now();
+      sessionStorage.setItem('acceptanceHolder', name);
+      const create = await waitFor(root + ' [data-form="inventory-holder"]');
+      set(create, 'name', name);
+      create.requestSubmit();
+      for(let i=0; i<50 && !document.querySelector(root + ' .sd-message')?.textContent.includes('Inventory saved'); i++) await pause();
+      await expect('.sd-message', 'Inventory saved');
+      const allocation = await waitFor(root + ' [data-form="inventory-transfer"]');
+      set(allocation, 'destination', [...allocation.elements.destination.options].find(option => option.text === name).value);
+      set(allocation, 'quantity', '3');
+      sessionStorage.setItem('acceptanceCategory', allocation.elements.category.value);
+      allocation.requestSubmit();
+      for(let i=0; i<50 && !document.querySelector(root).textContent.includes('3 ' + sessionStorage.getItem('acceptanceCategory')); i++) await pause();
+      return {created:true};`,
+    afterReload: inventoryCoordinator + `
+      await waitFor(root + ' details summary');
+      const holder = [...document.querySelectorAll(root + ' details summary')].find(node => node.textContent.includes(sessionStorage.getItem('acceptanceHolder')));
+      if (!holder) throw new Error('New holder missing after page reload');
+      holder.parentElement.open = true;
+      if (!holder.parentElement.querySelector('li')?.textContent.startsWith('3 ' + sessionStorage.getItem('acceptanceCategory'))) throw new Error('Allocation missing after page reload');
+      return {created:true, reloaded:true, quantity:3};` },
+  'campaign-create-assign-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName',
+    actions: candidateSignIn + `const root = '#screenCampaignDetail';` + serviceHelpers + `
+      const byId = id => document.getElementById(id);
+      (await waitFor('#startCampaignBtn')).click();
+      await waitFor('#cWards input');
+      const day = offset => localDateTime(offset * 24).slice(0,10);
+      const name = 'Synthetic Chrome campaign ' + Date.now();
+      for (const [id, value] of Object.entries({cName:name,cObjective:'Check campaign reporting',cProblem:'Synthetic maintenance issue',cSolution:'Synthetic planned action',cStartDate:day(0),cEndDate:day(6),cPurpose:'tackling_problem',cMessage:'Synthetic campaign message for isolated browser acceptance.'})) byId(id).value=value;
+      byId('cTheme').selectedIndex=1;
+      document.querySelector('#cWards input').checked=true;
+      document.querySelector('[name="cCriticism"][value="no"]').click();
+      for (const offset of [0, 2]) {
+        byId('cPlanDate').value=day(offset);
+        byId('cPlanTime').value='10:00';
+        byId('cPlanType').selectedIndex=1;
+        byId('cPlanArea').value='Synthetic campaign hall';
+        byId('cAddPlan').click();
+      }
+      if (byId('cCompleteness').textContent !== 'Ready to submit') throw new Error(byId('cCompleteness').textContent);
+      byId('cSaveBtn').click();
+      await waitFor(root+'.active');
+      if (!document.querySelector(root).textContent.includes(name)) throw new Error('Created campaign is missing');
+      byId('cdAddActivityBtn').click();
+      await waitFor('#screenAdd.active');
+      byId('fActivity').value='Telecanvassing';
+      byId('fStartTime').value='15:30';
+      byId('fEndTime').value='16:30';
+      byId('fVenue').value='Synthetic assignment hall';
+      byId('saveBtn').click();
+      for(let i=0; i<60 && !document.querySelector(root+'.active')?.textContent.includes('Synthetic assignment hall'); i++) await pause();
+      if (!document.querySelector(root+'.active')?.textContent.includes('Synthetic assignment hall')) throw new Error('Assigned activity missing: '+byId('addStatus').textContent);
+      return {campaignCreated:true, activityAssigned:true};` },
   'pho-account-phone': { vp: PHONE, hash: '#pho', waitFor: '#screenProvincialLogin.active',
     actions: `const root = '#screenProvincialDashboard';` + serviceHelpers + `
       document.getElementById('phoUsername').value = 'synthetic-viewer';
@@ -541,6 +645,11 @@ async function capture(cdp, name, sc, consoleErrors) {
   await wait(500);
   let actionResult;
   if (sc.actions) { actionResult = await evaluate(cdp, sc.actions); await wait(sc.settle || 500); }
+  if (sc.afterReload) {
+    await cdp.send('Page.reload', {ignoreCache: true});
+    await wait(900);
+    actionResult = await evaluate(cdp, sc.afterReload);
+  }
   await cdp.send('Emulation.setEmulatedMedia', { media: sc.media || '' });
   const overflow = await evaluate(cdp, 'return document.documentElement.scrollWidth - window.innerWidth');
   const activeScreen = await evaluate(cdp, "return document.querySelector('.screen.active')?.id || null");

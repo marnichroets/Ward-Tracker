@@ -277,6 +277,8 @@ def register_issue_routes(router, *, database, access, prepare_image, escalation
                     {"_id": duplicate["_id"], "issue_id": {"$exists": False}},
                     {"$set": {"issue_id": issue_id}}, return_document=True,
                 ) or await escalations().find_one({"_id": duplicate["_id"]})
+            if duplicate.get("issue_id") != issue_id:
+                raise HTTPException(409, "This Eskom reference is already linked to another service report.")
             row = duplicate
         latest = await scoped(issue_id, actor)
         await sync_resolved_escalation(escalations(), latest)

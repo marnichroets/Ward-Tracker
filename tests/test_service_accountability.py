@@ -39,6 +39,28 @@ def confirmation(row, **changes):
             "channel": "phone", "no_reference": True, **changes}
 
 
+def test_shared_eskom_reference_does_not_confirm_unlinked_report(app):
+    client, people, store = app
+    owner = sign_in(client, people[0])
+    requests = []
+    for area in ("Synthetic north hall", "Synthetic south hall"):
+        draft = make_issue(client, owner, service="electricity", supply="eskom", area=area)
+        url = f"{BASE}/issues/{draft['id']}"
+        response = client.post(url + "/confirm", headers=owner, json=confirmation(
+            draft, reported_at=(NOW - timedelta(hours=73)).isoformat(),
+            channel="whatsapp", no_reference=False, reference="SYNTH-RACE", meter=METER,
+        ))
+        assert response.status_code == 200, response.text
+        requests.append(url + "/escalate")
+    first = client.post(requests[0], headers=owner, json={})
+    retry = client.post(requests[0], headers=owner, json={})
+    duplicate = client.post(requests[1], headers=owner, json={})
+    assert first.status_code == retry.status_code == 201
+    assert first.json() == retry.json()
+    assert duplicate.status_code == 409
+    assert len(store[sd.COLLECTION].docs) == 1
+
+
 def events(client, auth, endpoint="/api/leader/operations-calendar", start="2026-11-23", end="2026-12-05"):
     response = client.get(f"{endpoint}?start={start}&end={end}", headers=auth)
     assert response.status_code == 200, response.text

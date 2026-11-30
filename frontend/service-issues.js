@@ -119,6 +119,9 @@ function reviewContact(ctx, row) {
       guidance='Only select Eskom if the resident’s electricity bill or prepaid receipt identifies Eskom as the supplier. Report through Eskom’s WhatsApp chatbot first. Have the customer meter number, location and fault description ready. Save the reference and any screenshot. If still unresolved after 72 hours, request escalation to Kevin.';
       extra=whatsapp;
     }
+    if (issue.service === 'electricity' && !issue.hazard) {
+      guidance += ' If there is immediate electrical danger, keep clear and report it straight away to the responsible provider or emergency services.';
+    }
     return `<aside class="sd-guidance">${safety}<h3>${title}</h3><p>${escape(guidance)}</p>${extra}</aside>`;
   }
 
