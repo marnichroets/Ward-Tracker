@@ -45,12 +45,12 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     const data = new FormData(form);
     const supply = data.get('supply');
     const municipality = data.get('municipality').trim();
-    const municipal = (name) => ['Amahlathi', 'Raymond Mhlaba'].find((item) => item.toLowerCase() === name.toLowerCase());
-    let authority = data.get('authority').trim();
-    if (supply !== draft.supply) authority = '';
+    const municipal = (name) => ['Amahlathi', 'Raymond Mhlaba'].find((item) => item.toLowerCase() === String(name||'').trim().toLowerCase());
+    let authority = String(data.get('authority') || '').trim();
+    if (supply !== draft.supply || supply === 'unknown') authority = '';
     if (supply === 'municipal' && municipality !== draft.municipality &&
         authority === `${municipal(draft.municipality)} Local Municipality`) authority = '';
-    if (supply === 'municipal' && !authority && municipal(municipality)) authority = `${municipal(municipality)} Local Municipality`;
+    if (supply === 'municipal' && municipal(municipality)) authority = `${municipal(municipality)} Local Municipality`;
     return {
       service: draft.service, supply, municipality, ward: data.get('ward').trim(),
       authority: fixed[supply] || authority,
@@ -80,14 +80,18 @@ function matchedContacts(ctx, issue) {
 
 async function openContacts(ctx, notice) {
   ctx.issuePane = 'contacts';
-  if (!ctx.token) return login(ctx);
+  if (!ctx.token) {
+    await directory(ctx);
+    return draw(ctx,'Reporting contacts','Official public offices for water and electricity faults.',
+      `<section class="sd-panel">${Object.keys(publicOffices).map(name=>publicContact(ctx,name)).join('')}</section>`,action('issue-home','← Service Delivery','link'));
+  }
   const result = await json(ctx, '/directory');
   ctx.contactRows = result.contacts;
   ctx.approvedContacts = result.contacts.filter(row => row.status === 'approved');
   const rows = ctx.contactRows.filter(row => ctx.leader ? ['pending','approved'].includes(row.status) : row.status === 'approved');
   draw(ctx, 'Reporting contacts', ctx.leader ? 'Approve contact details before they are shown to councillors.' : 'Find approved office contacts or suggest a correction.',
     `<section class="sd-panel"><div class="sd-case-heading"><h2>Contact directory</h2>${action('issue-contact-new', ctx.leader ? 'Add contact' : 'Suggest contact', 'primary')}</div>
-    <p>Use official or authorised work contact details only. Report faults directly to the responsible authority.</p>
+    <p>Report faults directly to the responsible authority.</p>${Object.keys(publicOffices).map(name=>publicContact(ctx,name)).join('')}
     ${rows.length ? rows.map(row => `<div class="sd-contact-entry">${contactCard(row)}
       ${row.status === 'pending' ? `<p>Suggested by ${escape(row.suggested_by)} · Awaiting approval</p>` : ''}
       ${ctx.leader ? action('issue-contact-review', row.status === 'pending' ? 'Review suggestion' : 'Manage contact', 'outline', `data-value="${escape(row.id)}"`) : ''}
@@ -379,7 +383,7 @@ function reviewContact(ctx, row) {
 
   function issueDetail(ctx, notice) {
     const row = ctx.issue;
-    const who = `${kind(row)} · ${row.owner_name}`;
+    const who = [kind(row),row.owner_name].filter(Boolean).join(' · ');
     const facts = [
       ['Authority', row.authority || 'Awaiting confirmation'], ['Municipality', row.municipality], ['Ward', row.ward],
       ['External report', stamp(row.reported_at)], ['Channel', channels[row.channel]], ['Official', row.official],
