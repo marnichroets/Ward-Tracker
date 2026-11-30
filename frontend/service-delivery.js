@@ -163,12 +163,33 @@
     ].join('\n');
   }
 
+  async function loadEscalationEvidence(ctx) {
+    ctx.escalationEvidence = null;
+    const row = ctx.detail;
+    if (!ctx.leader || !row.issue_id) return;
+    try {
+      const linked = await json(ctx, '/issues/'+encodeURIComponent(row.issue_id));
+      ctx.escalationEvidence = {loaded:true, hasEvidence:linked.has_evidence, official:linked.official, verifiedAt:linked.verified_at};
+    } catch { ctx.escalationEvidence = {loaded:false}; }
+  }
+
+  function evidencePanel(ctx) {
+    const row = ctx.detail;
+    const evidence = ctx.escalationEvidence;
+    const description = !row.issue_id ? 'No linked report or evidence is recorded for this request.' :
+      !evidence || !evidence.loaded ? 'Evidence could not be checked. Refresh the request to try again.' :
+      evidence.hasEvidence ? 'Supporting image attached to the original report.' : 'No supporting image has been attached.';
+    return `<section class="sd-evidence-block"><h3>Supporting evidence</h3><p>${description}</p>
+      ${evidence?.hasEvidence ? action('escalation-evidence','Download evidence','outline') : ''}
+      ${row.issue_id ? action('issue-detail','View original report','link',`data-value="${escape(row.issue_id)}"`) : ''}</section>`;
+  }
+
   function detail(ctx, notice) {
     const row = ctx.detail;
     const statusId = `${ctx.root.id}-status`;
     draw(ctx, escape(row.area), `${escape(row.ward)} · ${escape(row.municipality)}`,
       `<div class="sd-detail-grid"><section class="sd-panel"><div class="sd-case-heading">
-       <h2>Escalation details</h2>${badge(row.status)}</div><p class="sd-description">${escape(row.description)}</p>
+       <h2>Escalation report</h2>${badge(row.status)}</div><p class="sd-description">${escape(row.description)}</p>
        <dl class="sd-details">${facts(row).map(([label, value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
        ${row.updated_at ? `<p>Last updated by ${escape(row.updated_by)} · ${escape(stamp(row.updated_at))}</p>` : ''}
        ${ctx.leader ? `<form class="sd-inline-form" data-form="status"><div class="field">
@@ -176,11 +197,11 @@
          ${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${key === row.status ? 'selected' : ''}>${label}</option>`).join('')}
          </select></div><button class="btn outline">Save status</button></form>` : ''}
        </section>
-       ${ctx.leader ? `<section class="sd-panel sd-copy-card"><h2>Copy escalation summary</h2>
-         <p>Copy the details, contact Eskom through your approved escalation channel, then mark the request actioned. Mark resolved only after confirmation.</p>
+       ${ctx.leader ? `<section class="sd-panel sd-copy-card"><h2>Ready to escalate</h2>
+         <p>Copy the report and download any supporting evidence. Contact Eskom through your approved channel, then update the status.</p>
          <textarea class="sd-copy" readonly aria-label="Complete Eskom escalation summary">${escape(summary(row))}</textarea>
-         ${action('copy', 'Copy summary', 'primary')}</section>` : ''}</div>`,
-      action('list', ctx.leader ? '← Back to register' : '← My Eskom requests', 'link'));
+         ${action('copy', 'Copy escalation report', 'primary')}${evidencePanel(ctx)}</section>` : ''}</div>`,
+      ctx.leader ? action('issues','← Service Delivery','link') : action('list','← My Eskom requests','link'));
     if (notice) notify(ctx, notice);
   }
 
@@ -227,10 +248,23 @@
       }
       case 'detail':
         ctx.detail = await json(ctx, `${endpoint}/${encodeURIComponent(value)}`);
+        await loadEscalationEvidence(ctx);
         detail(ctx);
         window.scrollTo(0, 0);
         return;
-      case 'copy': return copyText(ctx, summary(ctx.detail), 'Escalation summary copied.');
+      case 'escalation-evidence': {
+        if (!ctx.leader || !ctx.detail.issue_id) return;
+        const response = await raw(ctx, '/issues/'+encodeURIComponent(ctx.detail.issue_id)+'/evidence');
+        const blob = await response.blob();
+        const extension = {'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[blob.type] || 'jpg';
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = 'eskom-supporting-evidence.'+extension;
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        return;
+      }
+      case 'copy': return copyText(ctx, summary(ctx.detail), 'Escalation report copied.');
     }
   }
 
