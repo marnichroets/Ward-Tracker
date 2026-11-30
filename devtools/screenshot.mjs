@@ -7,7 +7,7 @@
 // Refuses any origin other than 127.0.0.1, so it can never be pointed at
 // production. Output: devtools/screenshots/<scenario>.png (git-ignored).
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync, mkdtempSync, readdirSync, unlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, mkdtempSync, readdirSync, unlinkSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,11 +140,10 @@ export const SCENARIOS = {
   'service-meeting-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: `const root = '#leaderMeetingView';` + serviceHelpers + `
       document.getElementById('leaderNavMeeting').click();
-      const summary = await waitFor('#meetingPreview .sd-meeting-summary');
+      await waitFor('#meetingPreview .mp-slide');
       const slides = document.querySelectorAll('#meetingPreview .mp-slide').length;
-      if (slides !== 8 || !summary.textContent.includes('Eskom escalation requests') || !summary.textContent.includes('externally reported'))
-        throw new Error('Missing Service Delivery meeting summary');
-      return {summary: summary.textContent.trim(), slides};` },
+      if(slides!==8 || document.querySelector('#meetingPreview .sd-meeting-summary')) throw new Error('Prepare Meeting must remain activity-only');
+      return {activityOnly:true,slides};` },
   'service-submit-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: serviceCouncillor + `
       await click('issue-service', 'water');
@@ -235,15 +234,10 @@ export const SCENARIOS = {
       const municipal = await waitFor(root + ' [name="municipality"]');
       const authority = await waitFor(root + ' [name="authority"]');
       if (!municipal.value || !authority.value.includes(municipal.value)) throw new Error('Municipal routing was not populated');
-      const hazard = await waitFor(root + ' [name="hazard"]');
-      hazard.checked = true;
-      hazard.dispatchEvent(new Event('change', {bubbles:true}));
-      await expect('.sd-danger', 'Report the hazard immediately');
-      const updated = await waitFor(root + ' [name="hazard"]');
-      updated.checked = false;
-      updated.dispatchEvent(new Event('change', {bubbles:true}));
+      if(document.querySelector(root+' [name="hazard"]'))throw new Error('Unexpected hazard question');
+      await expect('.sd-safety-note','report immediately');
       window.scrollTo(0, 0);
-      return {municipalGuidance: true, rosterPrefill: true, immediateHazard: true};` },
+      return {municipalGuidance:true,rosterPrefill:true,briefSafetyNotice:true};` },
   'leader-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-laptop': { vp: LAPTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
@@ -517,16 +511,22 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENARIOS);
   const profile = mkdtempSync(join(tmpdir(), 'wt-shots-'));
-  const port = 9333;
+  const port = 0;
   const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: 'ignore' });
+    ...(process.env.CI ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', 'about:blank'], { stdio: 'ignore' });
   try {
-    let targets;
-    for (let i = 0; i < 50; i++) {
-      try { targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); if (targets.length) break; } catch { /* starting */ }
+    let page;
+    for (let i = 0; i < 100; i++) {
+      try {
+        const activePort = Number(readFileSync(join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0]);
+        const targets = await (await fetch(`http://127.0.0.1:${activePort}/json/list`)).json();
+        page = targets.find(t => t.type === 'page' && t.webSocketDebuggerUrl);
+        if (page) break;
+      } catch { /* starting */ }
+      if (chrome.exitCode !== null) throw new Error('Chrome exited before DevTools was available: '+chrome.exitCode);
       await wait(200);
     }
-    const page = targets.find((t) => t.type === 'page');
+    if (!page) throw new Error('Chrome DevTools page was not available after 20 seconds');
     const cdp = await cdpSession(page.webSocketDebuggerUrl);
     const consoleErrors = [];
     cdp.on((ev) => {

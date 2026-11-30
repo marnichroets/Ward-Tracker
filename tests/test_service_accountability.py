@@ -240,7 +240,8 @@ def test_pho_report_and_exports_count_confirmations_only(app):
     assert PRIVATE not in str(data)
     pdf = client.get(f"/api/leader/meeting-pack.pdf?{period}", headers=legacy)
     pages = PdfReader(io.BytesIO(pdf.content)).pages
-    assert len(pages) == 8 and "1 externally reported" in pages[1].extract_text()
+    assert len(pages) == 8 and "Executive summary" in pages[1].extract_text()
+    assert all("1 externally reported" not in page.extract_text() for page in pages)
     weekly = client.get(f"/api/leader/reports/weekly.pdf?preset=custom&{period}", headers=legacy)
     content = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(weekly.content)).pages)
     assert "Councillor-confirmed only" in content and PRIVATE not in content

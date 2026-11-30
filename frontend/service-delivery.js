@@ -81,6 +81,7 @@
       body: JSON.stringify({code: form.elements.code.value, ...(ctx.leader ? {} : {person_id: personId})}),
     });
     ctx.token = token;
+    if (ctx.issuePane === 'draft-contacts') return issues.resumeDraftContacts(ctx);
     if (ctx.issueDraft) return issues.saveDraft(ctx);
     if (ctx.issuePane === 'contacts') return issues.openContacts(ctx);
     if (ctx.issuePane === 'calendar') return openCalendar(ctx);
@@ -256,7 +257,7 @@
       run(ctx, event.submitter, () => submit(ctx, event.target));
     });
     root.addEventListener('change', (event) => {
-      if (['supply', 'hazard', 'municipality', 'authority'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
+      if (['supply', 'ward', 'municipality', 'authority'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
         issues.change(contexts.get(root), event.target.form, event.target.name);
       }
     });

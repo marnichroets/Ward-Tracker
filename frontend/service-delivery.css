@@ -176,3 +176,22 @@
 .inventory-row input[type=number]{width:78px;max-width:100%;min-height:44px;text-align:center;font-variant-numeric:tabular-nums}
 .inventory-row details{margin-top:5px}
 .inventory-row details summary{font-size:13px;min-height:28px;cursor:pointer}
+
+/* Compact reporting and oversight */
+.sd-quick-report{max-width:600px}
+.sd-quick-report .sd-guidance{margin:10px 0 8px}
+.sd-location{border:1px solid var(--line);border-radius:8px;padding:0 12px;margin:0 0 12px}
+.sd-location summary,.sd-search-panel summary{cursor:pointer;font-weight:700;color:var(--navy-deep);min-height:44px;padding:11px 0}
+.sd-location summary span{float:right;color:#2165aa;font-weight:600;font-size:13px;margin-left:8px}
+.sd-location .field{margin-top:8px}
+.sd-form-divider{border-top:1px solid var(--line);padding-top:14px;margin:14px 0 10px}
+.sd-form-divider p{font-size:13px}
+.sd-module .sd-safety-note{font-size:12.5px;color:#506477;line-height:1.45;margin:8px 0}
+.sd-report-actions{gap:8px}
+.sd-report-actions .btn{flex:1 1 auto}
+.sd-search-panel{margin:12px 0}
+.sd-search-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.sd-search-form .field{margin:0}
+.sd-search-form .sd-actions{grid-column:1/-1}
+.sd-issue-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:680px){.sd-issue-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sd-issue-kpis>:last-child{grid-column:1/-1;min-height:64px;flex-direction:row;align-items:center;justify-content:space-between}.sd-search-form{grid-template-columns:1fr}.sd-quick-report .field{margin-bottom:9px}.sd-quick-report .sd-report-actions .btn{width:100%}}

@@ -52,3 +52,7 @@ Added leadership-only PDF inventory export from the same records as Excel, plus 
 ### Scope decision — 30 November 2026
 
 Owner explicitly requires Prepare Meeting to remain strictly focused on activities, participation, activity performance and upcoming activities. No automatic inventory or service-delivery/Eskom sections. Inventory has its own Excel/PDF reports; service delivery remains visible in its own oversight screens and existing separate report outputs. Preserve user-selected PDF attachments and slide ordering. Removed service aggregate injection from the meeting API and its two presentation renderers, updated the regression assertions to reflect the new scope, and registered the two new browser scenarios in the strict screen checker. No production change.
+
+### Stage 3: Reporting usability and regression corrections
+
+Contact information appears before fault details; known ward/municipality collapse into a changeable location summary; direct Eskom WhatsApp link and brief safety notice; approved-contact sign-in can resume the unsaved draft. No automatic external reporting. Added combined status, service, municipality, councillor and search filters, plus due follow-up indicator. Corrected legacy meeting assertion and Chrome startup to use a dynamic DevTools port. Added browser scenarios for reporting assistant and leadership overview. Tests must pass before rollout; PHO redesign and full visual review remain open.

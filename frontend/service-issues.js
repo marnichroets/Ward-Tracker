@@ -18,11 +18,13 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   const kpis = [
     ['drafts', 'Awaiting external reporting'], ['reported', 'Externally reported'],
     ['verified', 'Independently verified'], ['resolved', 'Resolved issues'],
+    ['due', 'Follow-ups due'],
   ];
 
   function open(ctx) {
     ctx.issueDraft = null;
     ctx.issue = null;
+    ctx.issuePane = 'issues';
     draw(ctx, 'Reporting Assistant', `Reporting as ${escape(personName || 'councillor')}${personArea.municipality ? ` · ${escape(personArea.municipality)}` : ''}`,
       `<section class="sd-panel sd-wizard"><div class="sd-question"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
        <p>Find the right authority and prepare a message to report the fault yourself.</p></div>
@@ -44,7 +46,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     return {
       service: draft.service, supply, municipality, ward: data.get('ward').trim(),
       authority: fixed[supply] || authority,
-      area: data.get('area').trim(), description: data.get('description').trim(), hazard: data.has('hazard'),
+      area: data.get('area').trim(), description: data.get('description').trim(), hazard: Boolean(draft.hazard),
     };
   }
 
@@ -120,6 +122,7 @@ function reviewContact(ctx, row) {
       unknown: 'Confirm who supplies this location before reporting the fault.',
     }[issue.supply];
     const approved = matchedContacts(ctx, issue);
+    const directEskom = issue.supply === 'eskom' ? '<div class="sd-contact-actions"><a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Open Eskom WhatsApp</a></div>' : '';
     const contact = approved.length ? approved.map(contactCard).join('') : registered
       ? `<a href="${escape(registered.url)}" target="_blank" rel="noopener noreferrer">${escape(registered.label)}</a>`
       : (issue.supply === 'eskom'
@@ -127,7 +130,7 @@ function reviewContact(ctx, row) {
         : '<p>Use your constituency’s approved contact for this authority.</p>');
     return `<aside class="sd-guidance ${issue.hazard ? 'sd-danger' : ''}">
       ${issue.hazard ? '<strong>Report the hazard immediately</strong><p>Keep clear. Call the responsible electricity provider or local emergency services now.</p>' : `<strong>${escape(issue.authority || 'Confirm the responsible authority')}</strong><p>${guidance}</p>`}
-      ${issue.hazard && issue.supply === 'eskom' ? '<p>Contact the provider’s emergency channel or emergency services immediately.</p>' : contact}</aside>`;
+      ${issue.hazard && issue.supply === 'eskom' ? '<p>Contact the provider’s emergency channel or emergency services immediately.</p>' : directEskom + contact}</aside>`;
   }
 
   async function directory(ctx) {
@@ -138,21 +141,24 @@ function reviewContact(ctx, row) {
 
   function draftForm(ctx) {
     const d = ctx.issueDraft;
-    draw(ctx, d.id ? 'Edit draft' : `${kind(d)} reporting assistant`,
-      'Prepare your message, then send it to the authority yourself.',
-      `<section class="sd-panel sd-wizard"><form data-form="issue-draft-form">
-      <div class="fieldgrid">
-        <div class="field"><label for="sd-supply">Supply</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
-        <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
-        <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required value="${escape(d.area)}"></div>
-        <div class="field"><label for="sd-ward">Ward <small>(if known)</small></label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div>
-      </div>
-      <div class="field"><label for="sd-description">Brief fault description</label>
-      <textarea name="description" id="sd-description" rows="3" maxlength="1200" required>${escape(d.description)}</textarea></div>
-      <div class="field"><label for="sd-authority">Confirmed authority or responsible official</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${fixed[d.supply] ? 'readonly' : ''}></div>
-      ${d.service === 'electricity' ? '<p>For an immediate electrical hazard, keep clear and contact the supplier’s emergency line or local emergency services immediately.</p>' : ''}
+    const known = Boolean(d.municipality && d.ward);
+    const locked = Boolean(fixed[d.supply] || (d.supply === 'municipal' && ['Amahlathi','Raymond Mhlaba'].includes(d.municipality)));
+    draw(ctx, d.id ? 'Edit draft' : `${kind(d)} reporting`,
+      'Find the right contact, then prepare your report.',
+      `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
+      <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'Which water supply is affected?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
+      <details class="sd-location" ${known ? '' : 'open'}><summary>${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')} <span>Change</span></summary>
+      <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
+      <div class="field"><label for="sd-ward">Ward (if known)</label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div></details>
+      <div class="field" ${locked ? 'hidden' : ''}><label for="sd-authority">Responsible authority (if known)</label><input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority)}" ${locked ? 'readonly' : ''}></div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
-      <div class="sd-actions">${action('issue-copy-draft', 'Copy reporting message')}<button class="btn primary">Save as draft</button></div></form>
+      ${!ctx.token && d.authority && d.supply !== 'eskom' ? action('issue-draft-contacts', 'Sign in to see approved contacts', 'link') : ''}
+      ${d.service === 'electricity' ? '<p class="sd-safety-note">For electrical hazards, keep clear and report immediately to the responsible provider or emergency services.</p>' : ''}
+      <div class="sd-form-divider"><h2>Prepare your report</h2><p>Two short details are enough to start.</p></div>
+      <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area)}"></div>
+      <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description)}</textarea></div>
+      <div class="sd-actions sd-report-actions">${action('issue-copy-draft', 'Copy reporting message')}<button class="btn primary">Save draft</button></div>
+      <p class="sd-safety-note">Report directly to the authority, then confirm the report here. Saving a draft does not report the fault.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', '← Back', 'link'));
   }
@@ -171,8 +177,9 @@ function reviewContact(ctx, row) {
 
   function change(ctx, form, name) {
     if (form.dataset.form !== 'issue-draft-form') return;
-    if (name === 'municipality' || name === 'authority') {
-      form.querySelector('.sd-routing-live').innerHTML = routing(ctx, model(ctx.issueDraft, form));
+    if (name === 'authority') {
+      Object.assign(ctx.issueDraft, model(ctx.issueDraft, form));
+      form.querySelector('.sd-routing-live').innerHTML = routing(ctx, ctx.issueDraft);
       return;
     }
     Object.assign(ctx.issueDraft, model(ctx.issueDraft, form));
@@ -190,15 +197,17 @@ function reviewContact(ctx, row) {
       ? await json(ctx, `${prefix}/${d.id}`, 'PUT', {...fields, version: d.version})
       : await json(ctx, prefix, 'POST', {...fields, request_id: d.request_id});
     ctx.issueDraft = null;
+    ctx.issuePane = 'issues';
     ctx.issue = row;
     await directory(ctx);
     issueDetail(ctx, 'Draft saved. Confirm the report after you contact the authority.');
   }
 
   function filters(ctx, result) {
-    return ctx.leader ? `<div class="sd-kpis">${kpis.map(([key, label]) =>
+    const due = matchingIssues(result.issues,'due').length;
+    return ctx.leader ? `<div class="sd-kpis sd-issue-kpis">${kpis.map(([key, label]) =>
       `<button type="button" class="sd-filter" data-sd="issue-filter" data-value="${key}" aria-pressed="${ctx.issueFilter === key}">
-        <span>${label}</span><strong>${result.summary[key]}</strong></button>`).join('')}</div>` : '';
+        <span>${label}</span><strong>${key === 'due' ? due : result.summary[key]}</strong></button>`).join('')}</div>` : '';
   }
 
   async function list(ctx) {
@@ -210,19 +219,38 @@ function reviewContact(ctx, row) {
     listing(ctx);
   }
 
+  function matchingIssues(rows, key, q = {}, now = new Date()) {
+    const search = (q.search || '').trim().toLowerCase();
+    return rows.filter(row => {
+      if (key === 'drafts' && row.reported_at) return false;
+      if (key === 'reported' && !row.reported_at) return false;
+      if (key === 'verified' && !row.verified_at) return false;
+      if (key === 'resolved' && !row.resolved_at) return false;
+      if (key === 'due' && (!row.reported_at || row.resolved_at || !row.followup_at || !(new Date(row.followup_at) <= now))) return false;
+      if (q.municipality && row.municipality !== q.municipality) return false;
+      if (q.service && row.service !== q.service) return false;
+      if (q.owner && row.owner_name !== q.owner) return false;
+      return !search || [row.area,row.ward,row.authority,row.owner_name,row.municipality].some(v => String(v || '').toLowerCase().includes(search));
+    });
+  }
+  function searchControls(ctx, rows) {
+    const q = ctx.issueQuery || {};
+    const values = key => Object.fromEntries([...new Set(rows.map(r => r[key]).filter(Boolean))].sort().map(v=>[v,v]));
+    return `<details class="sd-panel sd-search-panel" ${Object.values(q).some(Boolean) ? 'open' : ''}><summary>Search and filter issues</summary>
+      <form data-form="issue-search" class="sd-search-form">
+      <div class="field"><label for="sd-search">Search by area, ward or authority</label><input type="search" name="search" id="sd-search" value="${escape(q.search || '')}" maxlength="160"></div>
+      <div class="field"><label for="sd-filter-municipality">Municipality</label><select name="municipality" id="sd-filter-municipality">${selected({'':'All municipalities',...values('municipality')},q.municipality || '')}</select></div>
+      <div class="field"><label for="sd-filter-service">Service</label><select name="service" id="sd-filter-service">${selected({'':'All services',water:'Water',electricity:'Electricity'},q.service || '')}</select></div>
+      ${ctx.leader ? `<div class="field"><label for="sd-filter-owner">Councillor</label><select name="owner" id="sd-filter-owner">${selected({'':'All councillors',...values('owner_name')},q.owner || '')}</select></div>` : ''}
+      <div class="sd-actions"><button class="btn primary">Apply filters</button>${action('issue-clear-search','Clear','link')}</div></form></details>`;
+  }
   function listing(ctx) {
     const result = ctx.issueData;
     const key = ctx.issueFilter;
-    const records = result.issues.filter((row) => {
-      if (key === 'drafts') return !row.reported_at;
-      if (key === 'reported') return row.reported_at;
-      if (key === 'verified') return row.verified_at;
-      if (key === 'resolved') return row.resolved_at;
-      return true;
-    });
+    const records = matchingIssues(result.issues,key,ctx.issueQuery);
     draw(ctx, ctx.leader ? 'Service delivery overview' : 'My service delivery issues',
       ctx.leader ? 'Constituency oversight and reporting accountability.' : 'Confirm reports you have made and keep track of follow-ups.',
-      `${filters(ctx, result)}<section class="sd-panel sd-case-list">
+      `${filters(ctx, result)}${ctx.leader ? '<p class="sd-safety-note">Totals cover the full register. Only the Eskom escalation queue requires leadership action.</p>' : ''}${searchControls(ctx,result.issues)}<section class="sd-panel sd-case-list">
       <div class="sd-case-heading"><h2 tabindex="-1" id="sd-issue-list">${kpis.find(([id]) => id === key)?.[1] || 'All issues'}</h2>
       ${key ? action('issue-filter', 'Show all', 'link', 'data-value=""') : ''}</div>
       <p>${records.length} ${records.length === 1 ? 'issue' : 'issues'}</p>
@@ -319,6 +347,11 @@ function reviewContact(ctx, row) {
   async function formAction(ctx, form) {
     const name = form.dataset.form;
     if (name === 'issue-draft-form') return saveDraft(ctx, form);
+    if (name === 'issue-search') {
+      ctx.issueQuery = Object.fromEntries(new FormData(form));
+      listing(ctx);
+      return $('sd-issue-list')?.focus();
+    }
     if (name === 'issue-contact-suggest') {
       const data = Object.fromEntries(new FormData(form));
       data.request_id = form.dataset.requestId ||= crypto.randomUUID();
@@ -355,11 +388,30 @@ function reviewContact(ctx, row) {
   }
 
   return {
-    open, list, openContacts, draftForm, formAction, change, saveDraft,
+    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues,
+    async resumeDraftContacts(ctx) {
+      ctx.issuePane = 'issues';
+      await directory(ctx);
+      return draftForm(ctx);
+    },
     async click(ctx, button) {
       const {sd, value} = button.dataset;
       switch (sd) {
         case 'issue-contacts': return openContacts(ctx);
+        case 'issue-draft-contacts': {
+          const form = button.closest('form');
+          Object.assign(ctx.issueDraft, model(ctx.issueDraft, form));
+          ctx.issuePane = 'draft-contacts';
+          if (!ctx.token) return login(ctx);
+          ctx.issuePane = 'issues';
+          await directory(ctx);
+          return draftForm(ctx);
+        }
+        case 'issue-clear-search':
+          ctx.issueQuery = {};
+          ctx.issueFilter = null;
+          listing(ctx);
+          return $('sd-issue-list')?.focus();
         case 'issue-contact-new': return contactForm(ctx);
         case 'issue-contact-edit': return contactForm(ctx, ctx.contactRows.find(row => row.id === value));
         case 'issue-contact-review': return reviewContact(ctx, ctx.contactRows.find(row => row.id === value));
