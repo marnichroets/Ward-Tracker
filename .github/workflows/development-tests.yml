@@ -61,7 +61,7 @@ jobs:
             landing-phone landing-desktop pho-executive-desktop pho-executive-phone inventory-executive-phone \
             service-assistant-phone service-dashboard-desktop service-meeting-desktop \
             leader-desktop leader-phone leader-small-phone leader-meeting-desktop leader-meeting-phone leader-reports-phone \
-            candidate-home-phone candidate-home-small-phone candidate-add-phone candidate-offline-synced-phone \
+            candidate-home-phone candidate-home-small-phone candidate-home-large-phone leader-inventory-desktop candidate-add-phone candidate-offline-synced-phone \
             coordinator-deeplink coordinator-desktop coordinator-phone coordinator-reports-phone coordinator-data-desktop \
             > "$RUNNER_TEMP/ward-tracker-visual.json"
           python devtools/check_visual_smoke.py "$RUNNER_TEMP/ward-tracker-visual.json"

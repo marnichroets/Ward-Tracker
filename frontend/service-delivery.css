@@ -221,3 +221,25 @@
 
 .pho-chart-small{display:none}
 @media(max-width:540px){.pho-chart-wide{display:none}.pho-chart-small{display:block}.pho-chart-small .pho-axis,.pho-chart-small .pho-value{font-size:11px}}
+
+/* Shared workspace design: restrained surfaces, explicit destinations, touch-first. */
+#screenWho .brand h1{font-size:30px;line-height:1.15;letter-spacing:-.035em}
+#screenWho .landing-description{font-size:14px;line-height:1.5;color:var(--ink-3);margin:8px auto 0;max-width:330px}
+#screenWho .rolebtn{min-height:48px;font-size:13px;font-weight:700}
+#screenWho .pho-role-entry{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:14px;min-height:64px}
+.pho-role-entry strong,.pho-role-entry small{display:block}.pho-role-entry small{font-size:12px;font-weight:500;color:var(--ink-3);margin-top:4px}.pho-role-entry>span:last-child{font-size:24px}
+.home-tools{margin:20px 0}.home-tools h2{font-size:16px;line-height:1.3;color:var(--navy);margin:0 0 10px;font-weight:750;letter-spacing:-.01em}
+.home-tool-list{display:grid;grid-template-columns:1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.home-tool{display:grid;grid-template-columns:40px minmax(0,1fr) 18px;gap:12px;align-items:center;min-height:72px;padding:12px 14px;border:0;background:#fff;color:var(--navy-deep);font:inherit;text-align:left;cursor:pointer;touch-action:manipulation}
+.home-tool+.home-tool{border-top:1px solid var(--line-soft)}
+.home-tool-icon{display:grid;place-items:center;width:40px;height:40px;background:var(--blue-wash);color:var(--blue);border-radius:9px}
+.home-tool-text{display:grid;gap:3px;min-width:0}.home-tool-text strong{font-size:15px;font-weight:700;line-height:1.3}.home-tool-text small{font-size:12.5px;line-height:1.4;color:var(--ink-3);overflow-wrap:anywhere}
+.home-tool-chevron{font-size:24px;color:var(--ink-3);text-align:center}.home-tool:hover{background:var(--blue-wash)}.home-tool:active{background:var(--blue-light)}.home-tool:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+#screenWeek .homehead h1{font-size:clamp(24px,4vw,30px);letter-spacing:-.035em}
+#screenWeek .weekpanel{box-shadow:none}#screenWeek .wp-actions .btn{min-height:44px}
+#screenLeadership .leader-nav button{min-height:44px}
+.sd-module .sd-panel form label,.sd-module .field label{font-size:13px;letter-spacing:0;text-transform:none;color:var(--ink-2);line-height:1.4}
+.sd-module .sd-panel form input,.sd-module .sd-panel form select,.sd-module .sd-panel form textarea{font-size:16px}
+.sd-module .sd-panel form select,.sd-module .sd-panel form input:not([type=checkbox]):not([type=file]){min-height:44px}
+@media(min-width:860px){.home-tool-list{grid-template-columns:repeat(3,minmax(0,1fr))}.home-tool+.home-tool{border-top:0;border-left:1px solid var(--line-soft)}.home-tool{grid-template-columns:36px minmax(0,1fr) 12px;gap:10px}.home-tool-icon{width:36px;height:36px}}
+@media(max-width:430px){#screenWho .brand h1{font-size:28px}.home-tool{padding:11px 12px;gap:9px}.home-tool-text small{font-size:12px}.sd-module .sd-heading h1{font-size:25px}.sd-module .sd-panel{border-radius:10px}.sd-module .sd-row{min-height:64px}}

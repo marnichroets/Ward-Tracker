@@ -25,6 +25,8 @@ EXPECTED_SCREENS = {
     "leader-meeting-phone": "screenLeadership",
     "leader-reports-phone": "screenLeadership",
     "candidate-home-phone": "screenWeek",
+    "candidate-home-large-phone": "screenWeek",
+    "leader-inventory-desktop": "screenLeadership",
     "candidate-home-small-phone": "screenWeek",
     "candidate-add-phone": "screenAdd",
     "candidate-offline-synced-phone": "screenWeekList",

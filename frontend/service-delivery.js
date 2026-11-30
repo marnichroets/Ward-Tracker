@@ -286,14 +286,24 @@
     $('serviceCouncillorOpen').focus();
   };
 
-  $('leaderNavService').onclick = () => {
-    if (!leader.hidden) return;
-    setLeaderNavCurrent($('leaderNavService'));
-    for (const id of ['leaderDashboardView', 'leaderReportsView', 'leaderMeetingView', 'leaderWardDetailView', 'leaderCampaignDetailView']) $(id).hidden = true;
-    showLeaderChrome(false);
-    leader.hidden = false;
-    signIn(reset(leader));
-  };
+  function openLeaderWorkspace(pane, nav) {
+    const existing = contexts.get(leader);
+    if (!leader.hidden && existing?.busy) return;
+    setLeaderNavCurrent(nav);
+    if (leader.hidden) {
+      for (const id of ['leaderDashboardView', 'leaderReportsView', 'leaderMeetingView', 'leaderWardDetailView', 'leaderCampaignDetailView']) $(id).hidden = true;
+      showLeaderChrome(false);
+      leader.hidden = false;
+      const ctx = reset(leader);
+      ctx.issuePane = pane;
+      return signIn(ctx);
+    }
+    existing.issuePane = pane;
+    if (!existing.token) return signIn(existing);
+    return run(existing, nav, () => pane === 'inventory' ? inventory.open(existing) : issues.list(existing));
+  }
+  $('leaderNavService').onclick = () => openLeaderWorkspace('issues', $('leaderNavService'));
+  $('leaderNavInventory').onclick = () => openLeaderWorkspace('inventory', $('leaderNavInventory'));
   $('leaderLogout').addEventListener('click', () => { leader.hidden = true; reset(leader); });
   new MutationObserver(() => { if (leader.hidden) reset(leader); }).observe(leader, {attributes: true, attributeFilter: ['hidden']});
   new MutationObserver(() => {

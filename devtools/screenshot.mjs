@@ -27,6 +27,7 @@ const DESKTOP = { width: 1440, height: 900, mobile: false, scale: 1 };
 const LAPTOP = { width: 1024, height: 768, mobile: false, scale: 1 };
 const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };
 const SMALL_PHONE = { width: 360, height: 740, mobile: true, scale: 2 };
+const LARGE_PHONE = { width: 430, height: 932, mobile: true, scale: 2 };
 const TABLET = { width: 768, height: 1024, mobile: true, scale: 1 };
 
 const leaderLogin = `
@@ -299,6 +300,23 @@ export const SCENARIOS = {
   // Candidate (Stage 2C): home with one panel per week; every "Add" opens the
   // form already in that week; saves land on that week's list with a
   // confirmation naming the week and day.
+  'candidate-home-large-phone': { vp: LARGE_PHONE, hash: '', waitFor: '#whoName', actions: candidateSignIn + `
+    for(const id of ['serviceCouncillorOpen','serviceCouncillorCalendar','myInventory']){
+      const target=document.getElementById(id);
+      if(!target || target.getBoundingClientRect().height<44)throw new Error('Missing accessible workspace destination '+id);
+    }
+    return {workspace:true};`, settle: 500 },
+  'leader-inventory-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
+    actions: `const root = '#leaderServiceView';` + serviceHelpers + `
+      document.getElementById('leaderNavInventory').click();
+      await unlock('local-kevin-service-demo');
+      await waitFor(root+' [data-sd="inventory-pdf"]');
+      await expect('h1','Constituency inventory');
+      document.getElementById('leaderNavService').click();
+      await waitFor(root+' .sd-case-list');
+      document.getElementById('leaderNavInventory').click();
+      await waitFor(root+' [data-sd="inventory-pdf"]');
+      return {directInventory:true,authenticatedNavigation:true};` },
   'candidate-home-phone': { vp: PHONE, hash: '', waitFor: '#whoName', actions: candidateSignIn, settle: 1200 },
   'candidate-home-small-phone': { vp: SMALL_PHONE, hash: '', waitFor: '#whoName', fullPage: false, actions: candidateSignIn, settle: 1200 },
   'candidate-home-desktop': { vp: DESKTOP, hash: '', waitFor: '#whoName', actions: candidateSignIn, settle: 1200 },
