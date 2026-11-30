@@ -257,7 +257,7 @@ export const SCENARIOS = {
   },
   'leader-drill-ward-desktop': {
     vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '[data-drill-kind="ward"]',
-    actions: `document.querySelector('[data-drill-kind="ward"]').click();`, settle: 600,
+    actions: `const row=document.querySelector('#leaderWardCoverage [data-drill-kind="ward"]'); if(!row)throw new Error('Missing ward'); row.closest('details').open=true; row.click();`, settle: 600,
   },
   'leader-reports-desktop': {
     vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
@@ -290,7 +290,7 @@ export const SCENARIOS = {
   },
   'leader-drill-ward-phone': {
     vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '[data-drill-kind="ward"]',
-    actions: `document.querySelector('[data-drill-kind="ward"]').click();`, settle: 600,
+    actions: `const row=document.querySelector('#leaderWardCoverage [data-drill-kind="ward"]'); if(!row)throw new Error('Missing ward'); row.closest('details').open=true; row.click();`, settle: 600,
   },
   'leader-tooltip-desktop': {
     vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderTrendWeeks [data-tip]', fullPage: false,
