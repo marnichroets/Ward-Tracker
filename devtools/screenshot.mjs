@@ -94,8 +94,15 @@ export const SCENARIOS = {
       const select=document.getElementById('pho-region');
       select.value='1';
       select.dispatchEvent(new Event('change',{bubbles:true}));
-      if(document.getElementById('pho-town').options.length!==3) throw new Error('Provincial drill-down failed');
-      return {drilldown:true};` },
+      if(document.getElementById('pho-town').options.length!==6) throw new Error('Provincial drill-down failed');
+      return {drilldown:true, geography:'Alfred Nzo'};` },
+  'pho-executive-phone': { vp: PHONE, hash: '', waitFor: '#openProvincialDemo:not([hidden])',
+    actions: `document.getElementById('openProvincialDemo').click();
+      if(!document.querySelector('.pho-chart'))throw new Error('Missing provincial chart');
+      const select=document.getElementById('pho-period');select.value='8';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+      if(document.querySelectorAll('.pho-data tbody tr').length!==8)throw new Error('Period filtering failed');
+      return {chart:true,period:8};` },
   'inventory-executive-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: candidateSignIn + `
       const wait = async (selector) => {

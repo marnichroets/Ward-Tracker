@@ -56,3 +56,7 @@ Owner explicitly requires Prepare Meeting to remain strictly focused on activiti
 ### Stage 3: Reporting usability and regression corrections
 
 Contact information appears before fault details; known ward/municipality collapse into a changeable location summary; direct Eskom WhatsApp link and brief safety notice; approved-contact sign-in can resume the unsaved draft. No automatic external reporting. Added combined status, service, municipality, councillor and search filters, plus due follow-up indicator. Corrected legacy meeting assertion and Chrome startup to use a dynamic DevTools port. Added browser scenarios for reporting assistant and leadership overview. Tests must pass before rollout; PHO redesign and full visual review remain open.
+
+### Stage 4: Provincial executive demo
+
+Reopened Eastern_Cape_DA_2026_Constituency_Mapping_RESEARCH.xlsx. Its VD Allocation sheet contains 4,979 unique VDs, 33 unique municipalities and 18 constituency groups; original IEC audit and PHO approval are outstanding. Embedded only aggregate geographic counts, no election results or real staff/activity data. Replaced placeholder meters with a native SVG stacked trend, category mix, consistent KPI calculations, period and geographic filters and drill-down. Added reconciliation tests and phone browser scenario. Applied Apple-design guidance (direct response, visual hierarchy, reduced motion); no new library or paid API. This remains an isolated synthetic demonstration and is not an approved provincial deployment. Full visual and integration QA remains required.

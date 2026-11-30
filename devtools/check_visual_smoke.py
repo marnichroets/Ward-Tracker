@@ -13,6 +13,7 @@ EXPECTED_SCREENS = {
     "landing-phone": "screenWho",
     "landing-desktop": "screenWho",
     "pho-executive-desktop": "screenProvincialDemo",
+    "pho-executive-phone": "screenProvincialDemo",
     "inventory-executive-phone": "screenServiceDelivery",
     "service-assistant-phone": "screenServiceDelivery",
     "service-dashboard-desktop": "screenLeadership",
