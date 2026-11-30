@@ -18,7 +18,8 @@ from pymongo.errors import DuplicateKeyError
 
 import service_delivery as sd
 from leadership_reporting import municipality_from_text, safe_normalize_actual_ward_value
-from service_issues_api import register_issue_routes
+from service_issues_api import register_issue_routes, sync_resolved_escalation
+import service_issues as si
 from inventory import router_for as inventory_router
 
 Code = Annotated[str, StringConstraints(min_length=24, max_length=128)]
@@ -171,10 +172,21 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
             raise HTTPException(401, "The leadership access code is incorrect.")
         return {"token": token("service_leader", credential_version=digest(expected)), "name": "Kevin"}
 
+    async def linked_issue(doc):
+        issue_id = doc.get("issue_id")
+        if issue_id and ObjectId.is_valid(issue_id):
+            return await database()[si.COLLECTION].find_one({"_id": ObjectId(issue_id), "owner_id": doc["owner_id"]})
+        return None
+
     @router.get("/escalations")
     async def list_escalations(actor: dict = Depends(access)):
         query = {} if actor["leader"] else {"owner_id": actor["owner_id"]}
-        docs = [doc async for doc in escalations().find(query, dict.fromkeys(LIST_FIELDS, 1)).sort("created_at", -1)]
+        docs = [doc async for doc in escalations().find(query, dict.fromkeys((*LIST_FIELDS, "issue_id", "owner_id"), 1)).sort("created_at", -1)]
+        for doc in docs:
+            linked = await linked_issue(doc)
+            if linked and linked.get("resolved_at"):
+                await sync_resolved_escalation(escalations(), linked)
+                doc["status"] = "resolved"
         result = {"requests": [serialize(doc, LIST_FIELDS) for doc in docs], "name": actor["name"]}
         if actor["leader"]:
             result["summary"] = sd.summarize(docs)
@@ -208,13 +220,27 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
 
     @router.get("/escalations/{escalation_id}")
     async def get_escalation(escalation_id: str, actor: dict = Depends(access)):
-        return serialize(await scoped(escalation_id, actor), DETAIL_FIELDS)
+        doc = await scoped(escalation_id, actor)
+        linked = await linked_issue(doc)
+        if linked and linked.get("resolved_at"):
+            await sync_resolved_escalation(escalations(), linked)
+            doc = await scoped(escalation_id, actor)
+        return serialize(doc, DETAIL_FIELDS)
 
     @router.patch("/escalations/{escalation_id}/status")
     async def update_status(escalation_id: str, body: sd.StatusInput, actor: dict = Depends(access)):
         if not actor["leader"]:
             raise HTTPException(403, "Leadership access is required to update the escalation status.")
         doc = await scoped(escalation_id, actor)
+        linked = await linked_issue(doc)
+        if linked and linked.get("resolved_at"):
+            await sync_resolved_escalation(escalations(), linked)
+            doc = await scoped(escalation_id, actor)
+            if body.status != "resolved":
+                raise HTTPException(409, "The original report has been resolved and cannot be reopened here.")
+            return serialize(doc, DETAIL_FIELDS)
+        if linked and body.status == "resolved":
+            raise HTTPException(422, "Open the original report and confirm how the fault was resolved.")
         if body.version != doc["version"]:
             raise HTTPException(409, "This request changed. Reopen it before updating the status.")
         if body.status == doc["status"]:
