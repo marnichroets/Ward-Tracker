@@ -140,7 +140,7 @@ function reviewContact(ctx, row) {
       <details class="sd-location" ${known ? '' : 'open'}><summary><span class="sd-location-name">${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')}</span><span class="sd-location-edit">Change</span></summary>
       <div class="field"><label for="sd-municipality">Municipality</label><input name="municipality" id="sd-municipality" maxlength="160" value="${escape(d.municipality)}"></div>
       <div class="field"><label for="sd-ward">Ward (if known)</label><input name="ward" id="sd-ward" maxlength="160" value="${escape(d.ward)}"></div></details>
-      <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority</label><input name="authority" id="sd-authority" maxlength="160" list="sd-water-authorities" placeholder="Choose the responsible authority" value="${escape(d.authority || '')}" ${locked ? 'readonly' : ''}><datalist id="sd-water-authorities"><option value="Amathole District Municipality"><option value="Raymond Mhlaba Local Municipality"></datalist></div>
+      <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority</label>${d.service==='water' ? `<select name="authority" id="sd-authority">${selected({'':'Select responsible authority','Amathole District Municipality':'Amathole District Municipality','Raymond Mhlaba Local Municipality':'Raymond Mhlaba Local Municipality',...(d.authority && !['Amathole District Municipality','Raymond Mhlaba Local Municipality'].includes(d.authority)?{[d.authority]:d.authority}:{})},d.authority||'')}</select>` : `<input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority||'')}" ${locked?'readonly':''}>`}</div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
       <div class="sd-approved-link" hidden></div>
       ${d.service === 'electricity' ? `<label class="sd-check"><input name="hazard" type="checkbox" ${d.hazard?'checked':''}>Immediate electrical danger (e.g. exposed live wires)</label><p class="sd-safety-note">Keep clear and report immediately to the responsible provider or emergency services. Do not wait for escalation.</p>` : ''}
@@ -162,6 +162,7 @@ function reviewContact(ctx, row) {
   }
 
   async function copyMessage(ctx, issue) {
+    if(issue.supply==='unknown' || !issue.authority) throw new Error('Identify the responsible authority first. You can still save a draft.');
     await copy(ctx, reportingMessage(issue), 'Reporting message copied.');
   }
 
