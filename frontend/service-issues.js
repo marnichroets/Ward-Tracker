@@ -30,7 +30,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     draw(ctx, 'Service Delivery', 'Get help reporting a fault, then track it until it is fixed.',
       `<section class="sd-panel sd-wizard sd-start"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
        <div class="sd-choices">${action('issue-service', '<strong>Water</strong><small>Water outage, burst pipe or supply problem</small><span aria-hidden="true">›</span>', 'outline', 'data-value="water"')}
-        ${action('issue-service', '<strong>Electricity</strong><small>Eskom or municipal electricity fault</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
+        ${action('issue-service', '<strong>Electricity</strong><small>Power outage or electricity supply problem</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
         <p class="sd-safety-note">We'll guide you to the correct authority. The app does not send the report automatically.</p>
         <div class="sd-start-links">${action('issues', 'My reports & follow-ups', 'primary')}</div></section>`);
   }
@@ -143,7 +143,7 @@ function reviewContact(ctx, row) {
       <div class="field sd-authority-field" ${locked || d.supply==='unknown' ? 'hidden' : ''}><label for="sd-authority">Responsible authority</label>${d.service==='water' ? `<select name="authority" id="sd-authority">${selected({'':'Select responsible authority','Amathole District Municipality':'Amathole District Municipality','Raymond Mhlaba Local Municipality':'Raymond Mhlaba Local Municipality',...(d.authority && !['Amathole District Municipality','Raymond Mhlaba Local Municipality'].includes(d.authority)?{[d.authority]:d.authority}:{})},d.authority||'')}</select>` : `<input name="authority" id="sd-authority" maxlength="160" value="${escape(d.authority||'')}" ${locked?'readonly':''}>`}</div>
       <div class="sd-routing-live">${routing(ctx, d)}</div>
       <div class="sd-approved-link" hidden></div>
-      ${d.service === 'electricity' ? `<label class="sd-check"><input name="hazard" type="checkbox" ${d.hazard?'checked':''}>Immediate electrical danger (e.g. exposed live wires)</label><p class="sd-safety-note">Keep clear and report immediately to the responsible provider or emergency services. Do not wait for escalation.</p>` : ''}
+      
       <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area || '')}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description || '')}</textarea></div>
