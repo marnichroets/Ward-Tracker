@@ -1,6 +1,9 @@
 name: Ward Tracker development checks
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - dev/pho-premium-upgrade
