@@ -26,7 +26,7 @@ class Item(Input):
     description: str = Field(default="", max_length=160)
     branding: str = Field(default="", max_length=80)
     accessories: str = Field(default="", max_length=160)
-    condition: Literal["usable", "damaged", "unusable"] = "usable"
+    condition: Literal["usable", "damaged", "unusable", "unverified"] = "unverified"
 
 
 class Confirmation(Input):
@@ -68,7 +68,7 @@ def summary(holders):
             totals[label] = totals.get(label, 0) + item["quantity"]
     return {"total": sum(totals.values()), "categories": totals,
             "unconfirmed": sum(not h.get("confirmed_at") for h in holders),
-            "damaged": sum(i["quantity"] for h in holders for i in h["items"] if i["condition"] != "usable"),
+            "damaged": sum(i["quantity"] for h in holders for i in h["items"] if i["condition"] in ("damaged", "unusable")),
             "requests": sum(bool(h.get("request_2027")) for h in holders)}
 
 
