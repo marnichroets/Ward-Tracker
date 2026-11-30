@@ -1861,6 +1861,24 @@
     </div>
   </div>
 
+  <section class="screen" id="screenProvincialLogin">
+    <a class="btn link" href="/">← Ward Tracker</a>
+    <div class="pho-live-login-card">
+      <div class="pho-live-eyebrow">Provincial Head Office</div>
+      <h1>Sign in</h1>
+      <p>Use your individually provisioned PHO account. This access is read-only.</p>
+      <form id="phoLoginForm" autocomplete="on">
+        <div class="field"><label for="phoUsername">Username</label><input id="phoUsername" name="username" type="text" required minlength="3" maxlength="64" autocomplete="username"></div>
+        <div class="field"><label for="phoPassword">Password</label><input id="phoPassword" name="password" type="password" required minlength="14" maxlength="256" autocomplete="current-password"></div>
+        <button type="submit" class="btn primary">Sign in</button>
+      </form>
+      <div class="status" id="phoLoginStatus" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+  <section class="screen" id="screenProvincialDashboard">
+    <header class="pho-live-appbar"><div><div class="pho-live-eyebrow">Provincial Head Office</div><h1 id="phoDashboardTitle" tabindex="-1">Constituency overview</h1></div><button type="button" class="btn outline" id="phoLogout">Sign out</button></header>
+    <div id="phoLiveContent" class="pho-live-content"></div>
+  </section>
   <section class="screen" id="screenOperationsCalendar">
     <header class="dash-appbar"><div class="dash-inner dash-appbar-row"><div class="dash-brand">
       <img src="da-logo.png" alt="Democratic Alliance logo"><div>
@@ -2224,7 +2242,7 @@ function show(id){
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   $(id).classList.add('active');
   const wrap = document.querySelector('.wrap');
-  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenCoordinatorInventory' || id==='screenOperationsCalendar');
+  if(wrap) wrap.classList.toggle('leaderwide', id==='screenLeadership' || id==='screenAdmin' || id==='screenCoordinatorInventory' || id==='screenOperationsCalendar' || id==='screenProvincialDashboard');
   if(wrap) wrap.classList.toggle('service-wide', id==='screenServiceDelivery');
   if(wrap) wrap.classList.toggle('candwide', id==='screenWeek');
   // Charts size themselves to their container, which has no width while the
@@ -2463,15 +2481,16 @@ document.querySelectorAll('[data-role]').forEach(btn=>{
 
 // Open straight to the coordinator or leadership view from direct links.
 // If we already have a saved session on this device, skip the PIN.
+const isPhoRoute = location.pathname === '/pho';
 const initialHash = location.hash.replace('#','').toLowerCase();
-if(initialHash==='admin'){
+if(!isPhoRoute && initialHash==='admin'){
   if(adminToken){
     loadAdmin().then(()=>show('screenAdmin')).catch(()=>openPin('admin'));
   } else {
     openPin('admin');
   }
 }
-if(initialHash==='leader'){
+if(!isPhoRoute && initialHash==='leader'){
   if(leaderToken){
     loadLeadership().then(()=>show('screenLeadership')).catch(()=>openPin('leader'));
   } else {
@@ -2486,7 +2505,7 @@ async function loadRosterNames(){
     rosterNamesData = await api('/api/roster/names');
   }catch(e){ /* autocomplete just won't populate */ }
 }
-loadRosterNames();
+if (!isPhoRoute) loadRosterNames();
 populateActivitySelect();
 let suggestionIndex = -1;
 function matchingRosterNames(value){
@@ -6632,5 +6651,6 @@ async function loadAdmin(){
 <script src="./service-issues.js"></script>
 <script src="./inventory.js"></script>
 <script src="./service-delivery.js"></script>
+<script src="./provincial-dashboard.js"></script>
 </body>
 </html>

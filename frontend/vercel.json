@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/pho", "destination": "/index.html" }
+  ]
+}

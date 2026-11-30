@@ -7,7 +7,8 @@ const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
 
 async function main() {
   assert.match(html,/Record faults and follow-ups/);
-  assert.doesNotMatch(html,/openProvincial(?:Demo|Login)|provincial-dashboard\.js|provincial-demo\.js/);
+  assert.doesNotMatch(html,/openProvincial(?:Demo|Login)|provincial-demo\.js/);
+  assert.match(html,/id="phoLoginForm"/);
   const calls = [];
   const form = {dataset:{form:'issue-draft-form'},elements:Object.fromEntries(Object.entries({
     service:'water',supply:'bulk',area:'Hall',description:'No water',ward:'Ward 4',municipality:'Amahlathi',

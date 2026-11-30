@@ -159,8 +159,26 @@ function serviceReportingFlow(service, supply, hours, followUp = false) {
 // in-page actions; waitFor is a selector that must exist before capture.
 export const SCENARIOS = {
   'release-no-pho-phone': {vp:PHONE, hash:'#pho', waitFor:'#screenWho.active #whoName',
-    actions: `if (document.querySelector('#openProvincialDemo, #openProvincialLogin, #screenProvincialLogin')) throw new Error('PHO still exposed on the landing screen');
+    actions: `if (document.querySelector('#openProvincialDemo, #openProvincialLogin, #screenProvincialLogin.active, a[href="/pho"]')) throw new Error('PHO still exposed on the landing screen');
       return {entriesRemoved:true, directHashStaysOnLanding:true};` },
+  'pho-dedicated-phone': {vp:PHONE, path:'/pho', waitFor:'#screenProvincialLogin.active',
+    actions: `const root = '#screenProvincialDashboard';` + serviceHelpers + `
+      if (document.querySelector('.screen.active')?.id !== 'screenProvincialLogin' || document.querySelector('#phoLiveContent').children.length) throw new Error('PHO records visible before login');
+      set(document.querySelector('#phoLoginForm'),'username','synthetic-viewer');
+      set(document.querySelector('#phoLoginForm'),'password','synthetic-preview-only');
+      document.querySelector('#phoLoginForm').requestSubmit();
+      const period = await waitFor(root + '.active #phoPeriod');
+      await expect('.pho-live-toolbar', 'Synthetic constituency records');
+      if (document.activeElement.id !== 'phoDashboardTitle') throw new Error('Missing dashboard focus');
+      period.focus();
+      period.value = 'all';
+      period.dispatchEvent(new Event('change', {bubbles:true}));
+      await waitFor('#phoLiveContent:not([aria-busy]) #phoPeriod');
+      if (document.activeElement.id !== 'phoPeriod' || document.getElementById('phoPeriod').value !== 'all') throw new Error('Period filter did not retain focus');
+      return {authenticated:true, readOnly:true, period:'all'};` },
+  'pho-dedicated-desktop': {vp:DESKTOP, path:'/pho', hash:'#leader', waitFor:'#screenProvincialLogin.active',
+    actions: `if (location.pathname !== '/pho' || document.querySelector('#screenWho.active, #screenLeadership.active') || document.querySelector('#phoLiveContent').children.length) throw new Error('Dedicated sign-in did not take precedence');
+      return {dedicatedSignIn:true, dashboardHidden:true};` },
   'candidate-keyboard-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName',
     keyboard: async cdp => {
       await evaluate(cdp, "document.getElementById('whoName').focus()");
@@ -272,7 +290,15 @@ export const SCENARIOS = {
     actions: serviceLeader + `
       await expect('.sd-register-metrics','Eskom unresolved 72+ hours');
       if (document.querySelectorAll(root+' .sd-register-metrics dt').length !== 4 || document.querySelector(root+' [data-sd="eskom-register"]')) throw new Error('Expected one issue list and four metrics');
-      return {issues:document.querySelectorAll(root+' .sd-row').length};` },
+      const count = () => document.querySelectorAll(root+' .sd-row').length;
+      const all = count();
+      for (const value of ['eskom','resolved','all']) {
+        const filter = await waitFor('#sd-issue-filter');
+        filter.value = value;
+        filter.dispatchEvent(new Event('change',{bubbles:true}));
+        if (document.activeElement.id !== 'sd-issue-filter' || !count() || (value === 'all' ? count() !== all : count() >= all)) throw new Error('Issue filter failed: '+value);
+      }
+      return {issues:all, filters:true};` },
   'service-linked-detail-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const row = [...document.querySelectorAll(root+' [data-sd="issue-detail"]')].find(node =>
@@ -630,7 +656,7 @@ async function capture(cdp, name, sc, consoleErrors) {
   await cdp.send('Page.navigate', { url: ORIGIN + '/' });
   await wait(900);
   await evaluate(cdp, `localStorage.clear(); ${sc.login || ''}`);
-  await cdp.send('Page.navigate', { url: ORIGIN + '/' + (sc.hash || '') });
+  await cdp.send('Page.navigate', { url: ORIGIN + (sc.path || '/') + (sc.hash || '') });
   await wait(600);
   await cdp.send('Page.reload', { ignoreCache: true });
   const deadline = Date.now() + 15000;

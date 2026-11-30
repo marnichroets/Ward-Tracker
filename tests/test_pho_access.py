@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from bson import ObjectId
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 os.environ.setdefault("MONGO_URI", "mongodb://127.0.0.1:1")
@@ -51,13 +50,7 @@ def pho_app(monkeypatch):
         "_id": ObjectId(), "status": "new", "reference": "ESKOM-PRIVATE-456",
         "meter": "METER-PRIVATE-123", "area": "Private Resident Address",
     })
-    # Keep exercising the dormant implementation without exposing these routes
-    # on the application shipped in this release.
-    retained = FastAPI()
-    retained.router.routes.extend(main.app.router.routes)
-    retained.add_api_route("/api/pho/login", main.pho_login, methods=["POST"])
-    retained.add_api_route("/api/pho/dashboard", main.pho_dashboard, methods=["GET"])
-    with TestClient(retained) as client:
+    with TestClient(main.app) as client:
         yield client, store, private_person
     main.PHO_LOGIN_FAILURES.clear()
 
@@ -68,14 +61,9 @@ def login(client):
     return {"Authorization": "Bearer " + response.json()["token"]}
 
 
-def test_release_does_not_expose_pho_routes():
-    # Route absence is checked against the release app without database startup.
-    client = TestClient(main.app)
-    token = main.make_role_token("pho_viewer", sub="pho.viewer", token_version=1)
-    assert client.post("/api/pho/login", json={"username": "pho.viewer", "password": PASSWORD}).status_code == 404
-    assert client.get("/api/pho/dashboard", headers={"Authorization": "Bearer " + token}).status_code == 404
-    assert "/api/pho/login" not in main.app.openapi()["paths"]
-    assert "/api/pho/dashboard" not in main.app.openapi()["paths"]
+def test_pho_dashboard_requires_authentication(pho_app):
+    client, _, _ = pho_app
+    assert client.get("/api/pho/dashboard").status_code == 401
 
 
 def test_password_hashes_are_salted_and_never_plaintext():
@@ -103,6 +91,7 @@ def test_pho_dashboard_exposes_aggregate_constituency_data_only(pho_app):
     headers = login(client)
     response = client.get("/api/pho/dashboard?preset=last_4_weeks", headers=headers)
     assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "no-store"
     data = response.json()
     assert data["scope"]["constituency"] == main.CONSTITUENCY
     assert data["scope"]["service_totals"] == "lifetime"

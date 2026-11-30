@@ -67,7 +67,7 @@
 
   root.createPhoDashboard = createPhoDashboard;
   if (typeof module !== 'undefined' && module.exports) module.exports = {createPhoDashboard};
-  if (!root.document) return;
+  if (!root.document || root.location.pathname !== '/pho') return;
 
   const tokenKey = 'phoViewerToken';
   let token = root.localStorage.getItem(tokenKey) || '';
@@ -122,15 +122,6 @@
     }
   }
 
-  root.document.getElementById('openProvincialLogin').addEventListener('click', () => {
-    if (token) showDashboard();
-    else showLogin('');
-  });
-  function returnToRoles() {
-    root.show('screenWho');
-    root.document.getElementById('openProvincialLogin').focus();
-  }
-  root.document.getElementById('phoLoginBack').addEventListener('click', returnToRoles);
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = loginForm.querySelector('button[type=submit]');
@@ -159,10 +150,8 @@
     token = '';
     root.localStorage.removeItem(tokenKey);
     root.document.getElementById('phoLiveContent').innerHTML = '';
-    returnToRoles();
+    showLogin('');
   });
-  if (root.location.hash.replace('#', '').toLowerCase() === 'pho') {
-    if (token) showDashboard();
-    else showLogin('');
-  }
+  if (token) showDashboard();
+  else showLogin('');
 })(typeof window !== 'undefined' ? window : globalThis);

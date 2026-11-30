@@ -153,9 +153,20 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       const priority = row => row.resolved_at ? 0 : row.escalation?.status === 'new' ? 3 : overdue(row) ? 2 : 1;
       rows.sort((a,b) => priority(b)-priority(a) || Date.parse(b.created_at)-Date.parse(a.created_at));
     }
+    ctx.issueRows = rows;
+    renderList(ctx);
+  }
+
+  function renderList(ctx, restoreFocus = false) {
+    const all = ctx.issueRows;
+    const filters = {all:'All issues', unresolved:'Unresolved', resolved:'Resolved', eskom:'Eskom unresolved 72+ hours'};
+    const filter = ctx.issueFilter || 'all';
+    const rows = all.filter(row => ({
+      all: true, unresolved: !row.resolved_at, resolved: Boolean(row.resolved_at), eskom: overdue(row),
+    })[filter]);
     const metrics = ctx.leader ? [
-      ['Total issues', rows.length], ['Unresolved', rows.filter(row => !row.resolved_at).length],
-      ['Resolved', rows.filter(row => row.resolved_at).length], ['Eskom unresolved 72+ hours', rows.filter(row => overdue(row)).length],
+      ['Total issues', all.length], ['Unresolved', all.filter(row => !row.resolved_at).length],
+      ['Resolved', all.filter(row => row.resolved_at).length], ['Eskom unresolved 72+ hours', all.filter(row => overdue(row)).length],
     ] : [];
     const state = row => row.resolved_at ? 'Resolved' : row.escalation?.status === 'new' ? 'Escalation requested' :
       row.escalation?.status === 'actioned' ? 'Actioned · unresolved' : ctx.leader && overdue(row) ? 'Eskom · 72+ hours' :
@@ -163,11 +174,14 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     draw(ctx, 'Service Delivery', ctx.leader ? '' : 'Keep a record of faults and follow-ups.',
       `${metrics.length ? `<dl class="sd-kpis sd-register-metrics">${metrics.map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>` : ''}
       <section class="sd-panel sd-case-list"><h2>${ctx.leader ? 'All issues' : 'Recorded issues'}</h2>
+      ${ctx.leader ? `<div class="field"><label for="sd-issue-filter">Show issues</label><select id="sd-issue-filter">${options(filters, filter)}</select></div>
+      <p role="status">${rows.length} ${rows.length === 1 ? 'issue' : 'issues'}</p>` : ''}
       ${rows.length ? `<ul>${rows.map(row => `<li><button type="button" class="sd-row" data-sd="${row.legacy ? 'detail' : 'issue-detail'}" data-value="${escape(row.id)}">
       <span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span>
       <span class="sd-row-main"><strong>${escape(row.area)}</strong><span>${escape([kind(row), row.ward, row.municipality, ctx.leader && row.owner_name].filter(Boolean).join(' · '))}</span></span>
       <span class="sd-badge sd-${row.resolved_at ? 'resolved' : overdue(row) || row.escalation?.status === 'new' ? 'new' : 'actioned'}">${state(row)}</span></button></li>`).join('')}</ul>`
-      : '<p>No issues recorded yet.</p>'}</section>`, ctx.leader ? '' : action('issue-new', 'Record an issue', 'primary'));
+      : `<p>${filter === 'all' ? 'No issues recorded yet.' : 'No issues match this filter.'}</p>`}</section>`, ctx.leader ? '' : action('issue-new', 'Record an issue', 'primary'));
+    if (restoreFocus) ctx.root.querySelector('#sd-issue-filter').focus();
   }
 
   function resolutionForm(row, leader) {
@@ -249,7 +263,10 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     return getIssue(ctx, id, notice);
   }
 
-  return {open:list, list, getIssue, formAction, change, async click(ctx, button) {
+  return {open:list, list, getIssue, formAction, change, filter(ctx, value) {
+    ctx.issueFilter = value;
+    renderList(ctx, true);
+  }, async click(ctx, button) {
     const {sd,value} = button.dataset;
     switch (sd) {
       case 'issues': return list(ctx);

@@ -2,9 +2,9 @@
 
 ## Simplified Service Delivery review
 
-The current preview is [localhost:8776](http://127.0.0.1:8776/). Councillors open a single issue list and use one form to record the fault and, where applicable, its external reporting details. Kevin reviews one combined list, with Eskom requests and older unresolved Eskom issues prioritised. Both PHO entries and API routes are disabled for this release. Prior acceptance notes describing PHO access or the separate escalation view are historical.
+The current previews are [Ward Tracker](http://127.0.0.1:8779/) and [PHO](http://127.0.0.1:8779/pho). The main login has no PHO entry. The dedicated route uses the existing secure sign-in and read-only dashboard. Councillors use one list and one form. Kevin's list prioritises Eskom requests and unresolved Eskom issues aged 72 hours or more and has a single status filter. Service Delivery uploads are disabled, and historical files remain stored.
 
-Restart locally with `$env:WARD_TRACKER_LOCAL_PORT='8776'; python -u devtools/local_server.py`. The synthetic coordinator PIN is 1111 and Kevin's PIN is 2222. No production records or configuration were changed.
+Restart locally with `$env:WARD_TRACKER_LOCAL_PORT='8779'; python -u devtools/local_server.py`. The synthetic coordinator PIN is 1111, Kevin's PIN is 2222, and the synthetic PHO sign-in is `synthetic-viewer` / `synthetic-preview-only`. No production records or deployed configuration were changed.
 
 ## Current development handover
 
