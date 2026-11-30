@@ -101,7 +101,7 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
   await ui.click(ctx, { dataset: { sd: 'issue-detail', value: issue.id } });
   assert.ok(rendered.includes('Submit to Kevin’s escalation queue'));
   assert.ok(rendered.includes('This adds the request to Kevin’s Ward Tracker queue for review.'));
-  assert.ok(rendered.includes('It does not send him a WhatsApp or email notification.'));
+  assert.ok(rendered.includes('Kevin must open Ward Tracker to see it; no WhatsApp or email notification is sent.'));
   assert.ok(!rendered.includes('Send escalation request to Kevin'));
 
   const form = {
