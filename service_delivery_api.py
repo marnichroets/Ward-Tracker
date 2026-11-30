@@ -121,6 +121,15 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
                 }
         raise HTTPException(401, "Your Eskom escalation session has ended. Sign in again.")
 
+    async def inventory_access(authorization: str | None = Header(None)):
+        claims = decode(authorization, "Sign in to access inventory.")
+        if claims.get("role") == "admin" and not claims.get("scope"):
+            return {"coordinator": True, "leader": False, "name": "Coordinator"}
+        actor = await access(authorization)
+        if not actor["leader"]:
+            raise HTTPException(403, "Inventory is managed by the coordinator.")
+        return actor
+
     async def scoped(escalation_id, actor):
         query = {"_id": object_id(escalation_id)}
         if not actor["leader"]:
@@ -234,5 +243,5 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
         return await calendar_events(start, end)
 
     register_issue_routes(router, database=database, access=access, prepare_image=prepare_image, escalations=escalations)
-    router.include_router(inventory_router(database, roster, access, PrivateRoute))
+    router.include_router(inventory_router(database, roster, inventory_access, PrivateRoute))
     return router
