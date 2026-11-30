@@ -30,7 +30,7 @@ const src = (...names) => names.map((n) => extractFunctionSource(html, n)).join(
 
 // --- one clearly visible entry point, and the view's controls ---
 {
-  const nav = html.slice(html.indexOf('<nav class="leader-nav" aria-label="Leadership sections">'));
+  const nav = html.slice(html.indexOf('<nav class="leader-nav" aria-label="Constituency Leader sections">'));
   const navHtml = nav.slice(0, nav.indexOf('</nav>'));
   assert.ok(/id="leaderNavMeeting"[^>]*>Prepare Meeting</.test(navHtml), 'the leadership app bar must have a Prepare Meeting button');
   assert.strictEqual((html.match(/>Prepare Meeting</g) || []).length, 2, 'exactly one button plus the view heading say Prepare Meeting');
