@@ -10,9 +10,11 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   const dateInput = (value) => value ? new Date(new Date(value).getTime() + 7200000).toISOString().slice(0, 16) : '';
   const dateValue = (local) => local ? `${local}:00+02:00` : null;
   const kind = (item) => item.service === 'water' ? 'Water' : 'Electricity';
-  const state = (item) => item.resolved_at ? 'Resolved' : item.verified_at ? 'Independently verified' :
-    item.reported_at ? 'Councillor-confirmed' : 'Awaiting external reporting';
-  const stateClass = (item) => item.resolved_at ? 'resolved' : !item.reported_at ? 'new' : 'actioned';
+  const followupDue = (item, now = new Date()) => Boolean(item.reported_at && !item.resolved_at &&
+    new Date(item.followup_at || (new Date(item.reported_at).getTime() + (item.hazard ? 0 : item.supply === 'eskom' ? 72 : 24)*3600000)) <= now);
+  const state = (item) => item.resolved_at ? 'Resolved' : !item.reported_at ? 'Not yet reported' :
+    followupDue(item) ? 'Follow-up due' : 'Outstanding';
+  const stateClass = (item) => item.resolved_at ? 'resolved' : !item.reported_at || followupDue(item) ? 'new' : 'actioned';
   const stateBadge = (item) => `<span class="sd-badge sd-${stateClass(item)}">${state(item)}</span>`;
   const overviewButton = (ctx) => action('issues', ctx.leader ? 'Service overview' : 'My reports', 'link');
   const kpis = [
@@ -25,12 +27,12 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     ctx.issueDraft = null;
     ctx.issue = null;
     ctx.issuePane = 'issues';
-    draw(ctx, 'Service Delivery', 'Report a fault or follow up on an existing report.',
+    draw(ctx, 'Service Delivery', 'Get help reporting a fault, then track it until it is fixed.',
       `<section class="sd-panel sd-wizard sd-start"><h2 tabindex="-1" data-focus>Which service is affected?</h2>
        <div class="sd-choices">${action('issue-service', '<strong>Water</strong><small>Water outage, burst pipe or supply problem</small><span aria-hidden="true">›</span>', 'outline', 'data-value="water"')}
         ${action('issue-service', '<strong>Electricity</strong><small>Eskom or municipal electricity fault</small><span aria-hidden="true">›</span>', 'outline', 'data-value="electricity"')}</div>
-        <p class="sd-safety-note">Find the right contact and report directly to the authority.</p>
-        <div class="sd-start-links">${overviewButton(ctx)}${action('issue-contacts', 'Reporting contacts', 'link')}</div></section>`);
+        <p class="sd-safety-note">We'll guide you to the correct authority. The app does not send the report automatically.</p>
+        <div class="sd-start-links">${action('issues', 'My reports & follow-ups', 'primary')}${action('issue-contacts', 'Reporting contacts', 'link')}</div></section>`);
   }
 
   function model(draft, form) {
@@ -118,7 +120,7 @@ function reviewContact(ctx, row) {
       bulk: 'Contact Amathole District Municipality and ask for water services.',
       reticulation: 'Contact Amathole District Municipality for public reticulation. Record any confirmed local reporting arrangement when you confirm the report.',
       municipal: 'Contact the relevant municipal electricity manager, official, or faults office.',
-      eskom: 'Report to Eskom via Alfred on WhatsApp. Keep the reference that Eskom gives you.',
+      eskom: 'Send the fault location, customer meter number and description to Alfred on WhatsApp. Keep the reference and a screenshot. If it is still unresolved after 72 hours, request escalation to Kevin.',
       unknown: 'Confirm who supplies this location before reporting the fault.',
     }[issue.supply];
     const approved = matchedContacts(ctx, issue);
@@ -135,7 +137,7 @@ function reviewContact(ctx, row) {
 
   async function directory(ctx) {
     if (!ctx.contacts) { try { ctx.contacts = await json(ctx, '/contacts'); } catch { ctx.contacts = {}; } }
-    if (ctx.token) { const result = await json(ctx, '/directory'); ctx.approvedContacts = result.contacts.filter(row => row.status === 'approved'); }
+    if (ctx.token) { try { const result = await json(ctx, '/directory'); ctx.approvedContacts = result.contacts.filter(row => row.status === 'approved'); } catch (err) { if (err.status === 401) throw err; ctx.approvedContacts = []; } }
     else ctx.approvedContacts = [];
   }
 
@@ -147,8 +149,8 @@ function reviewContact(ctx, row) {
     const d = ctx.issueDraft;
     const known = Boolean(d.municipality && d.ward);
     const locked = authorityLocked(d);
-    draw(ctx, d.id ? 'Edit draft' : `${kind(d)} reporting`,
-      '',
+    draw(ctx, d.id ? 'Edit fault details' : `Report ${kind(d).toLowerCase()} fault`,
+      'Step 1 of 2 · Identify and report the problem',
       `<section class="sd-panel sd-wizard sd-quick-report"><form data-form="issue-draft-form">
       <div class="field"><label for="sd-supply">${d.service === 'electricity' ? 'Who supplies the electricity?' : 'Which water supply is affected?'}</label><select name="supply" id="sd-supply">${selected(supplies[d.service], d.supply)}</select></div>
       <details class="sd-location" ${known ? '' : 'open'}><summary><span class="sd-location-name">${escape([d.municipality, d.ward].filter(Boolean).join(' · ') || 'Municipality and ward')}</span><span class="sd-location-edit">Change</span></summary>
@@ -158,11 +160,11 @@ function reviewContact(ctx, row) {
       <div class="sd-routing-live">${routing(ctx, d)}</div>
       <div class="sd-approved-link" ${ctx.token || !d.authority || d.supply==='eskom'?'hidden':''}>${action('issue-draft-contacts', 'View approved contacts', 'link')}</div>
       ${d.service === 'electricity' ? `<label class="sd-check"><input name="hazard" type="checkbox" ${d.hazard?'checked':''}>Immediate electrical danger (e.g. exposed live wires)</label><p class="sd-safety-note">Keep clear and report immediately to the responsible provider or emergency services. Do not wait for escalation.</p>` : ''}
-      <div class="sd-form-divider"><h2>Fault details</h2><p>Enter the location and describe the problem. Then copy the message and contact the authority directly.</p></div>
+      <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area)}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description)}</textarea></div>
-      <div class="sd-actions sd-report-actions"><button class="btn primary">Save report details</button>${action('issue-copy-draft', 'Copy reporting message')}</div>
-      <p class="sd-safety-note">Saving a draft does not report the fault. Confirm after contacting the authority.</p></form>
+      <div class="sd-actions sd-report-actions">${action('issue-copy-draft', 'Copy message for authority')}<button class="btn primary">Continue to log report</button></div>
+      <p class="sd-safety-note">Report using the contact shown above. You can continue even if you haven't reported yet, then confirm later.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
       action(d.id ? 'issue-reopen' : 'issue-home', d.id ? 'Cancel edit' : 'Change service', 'link'));
   }
@@ -205,7 +207,7 @@ function reviewContact(ctx, row) {
     ctx.issuePane = 'issues';
     ctx.issue = row;
     await directory(ctx);
-    issueDetail(ctx, 'Draft saved. Confirm the report after you contact the authority.');
+    issueDetail(ctx, 'Fault details saved. After contacting the authority, complete step 2.');
   }
 
   function filters(ctx, result) {
@@ -241,7 +243,8 @@ function reviewContact(ctx, row) {
       if (key === 'reported' && !row.reported_at) return false;
       if (key === 'verified' && !row.verified_at) return false;
       if (key === 'resolved' && !row.resolved_at) return false;
-      if (key === 'due' && (!row.reported_at || row.resolved_at || !row.followup_at || !(new Date(row.followup_at) <= now))) return false;
+      if (key === 'due' && !followupDue(row, now)) return false;
+      if (key === 'outstanding' && (!row.reported_at || row.resolved_at)) return false;
       if (q.municipality && row.municipality !== q.municipality) return false;
       if (q.service && row.service !== q.service) return false;
       if (q.owner && row.owner_name !== q.owner) return false;
@@ -266,8 +269,8 @@ function reviewContact(ctx, row) {
     const queue = (ctx.eskomRequests || []).filter(r => r.status === 'new' || r.status === 'actioned')
       .sort((a,b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) ||
         String(a.created_at || '').localeCompare(String(b.created_at || '')));
-    const reportFilters = [['reported','Submitted reports'],['drafts','Not yet reported'],['resolved','Resolved']];
-    const totals = {reported:result.issues.filter(r=>r.reported_at).length,drafts:result.issues.filter(r=>!r.reported_at).length,resolved:result.issues.filter(r=>r.resolved_at).length};
+    const reportFilters = [['reported','All reports'],['outstanding','Outstanding'],['resolved','Resolved'],['drafts','Not yet reported']];
+    const totals = {reported:result.issues.filter(r=>r.reported_at).length,outstanding:result.issues.filter(r=>r.reported_at&&!r.resolved_at).length,drafts:result.issues.filter(r=>!r.reported_at).length,resolved:result.issues.filter(r=>r.resolved_at).length};
     const eskRows = queue.length ? '<ul>'+queue.map(row=>`<li><button type="button" class="sd-row" data-sd="detail" data-value="${escape(row.id)}">
       <span class="sd-service-mark" aria-hidden="true">E</span><span class="sd-row-main"><strong>${escape(row.area)}</strong>
       <span>${escape([row.ward,row.municipality,row.owner_name].filter(Boolean).join(' · '))}</span>
@@ -291,58 +294,64 @@ function reviewContact(ctx, row) {
   function listing(ctx) {
     if (ctx.leader) return leadershipListing(ctx);
     const result = ctx.issueData;
-    const key = ctx.issueFilter;
-    const records = matchingIssues(result.issues,key,ctx.issueQuery);
-    draw(ctx, ctx.leader ? 'Service delivery overview' : 'My service delivery issues',
-      ctx.leader ? 'Constituency oversight and reporting accountability.' : 'Confirm reports you have made and keep track of follow-ups.',
-      `${ctx.leader ? `<section class="sd-panel sd-eskom-priority"><div><h2>Eskom escalations</h2><p>${ctx.eskomSummary ? `<strong>${ctx.eskomSummary.new} awaiting action</strong> · ${ctx.eskomSummary.actioned} actioned, still open · ${ctx.eskomSummary.resolved} resolved` : 'Open the queue to check requests.'}</p><p>Review requests and contact Eskom directly.</p></div>${action('eskom-register','Open Eskom escalation queue','primary')}</section>` : ''}${filters(ctx, result)}${ctx.leader ? '<p class="sd-safety-note">General service reporting is for oversight. Eskom escalation requests require leadership action.</p>' : ''}${searchControls(ctx,result.issues)}<section class="sd-panel sd-case-list">
-      <div class="sd-case-heading"><h2 tabindex="-1" id="sd-issue-list">${kpis.find(([id]) => id === key)?.[1] || 'All issues'}</h2>
-      ${key ? action('issue-filter', 'Show all', 'link', 'data-value=""') : ''}</div>
-      <p>${records.length} ${records.length === 1 ? 'issue' : 'issues'}</p>
-      ${records.length ? `<ul>${records.map((row) => `<li><button type="button" class="sd-row" data-sd="issue-detail" data-value="${escape(row.id)}">
-      <span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span><span class="sd-row-main"><strong>${escape(row.area)}</strong>
-      <span>${kind(row)}${row.municipality ? ` · ${escape(row.municipality)}` : ''}${ctx.leader ? ` · ${escape(row.owner_name)}` : ''}</span></span>
-      ${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')}</ul>` : '<p class="sd-empty">No issues match this view.</p>'}</section>`,
-      `${ctx.leader ? action('eskom-register', 'Eskom escalation queue', 'primary') : action('issue-home', 'Report a fault', 'primary')}
-      ${ctx.leader ? action('inventory', 'Inventory', 'outline') : ''}${action('issue-contacts', 'Reporting contacts', 'outline')}${ctx.leader ? '' : action('lock', 'Sign out of service delivery', 'link')}`);
+    const key = ctx.issueFilter || 'all';
+    const due = matchingIssues(result.issues,'due');
+    const records = matchingIssues(result.issues,key,ctx.issueQuery).sort((a,b)=>Number(followupDue(b))-Number(followupDue(a)));
+    const tabs = [['all','All'],['due','Follow-up due'],['outstanding','Outstanding'],['resolved','Resolved']];
+    const counts = {all:result.issues.length,due:due.length,outstanding:matchingIssues(result.issues,'outstanding').length,resolved:matchingIssues(result.issues,'resolved').length};
+    draw(ctx, 'My reports', 'Check whether outstanding faults have been fixed.',
+      `<section class="sd-panel sd-case-list"><div class="sd-case-heading"><h2 tabindex="-1" id="sd-issue-list">Your reports</h2>${action('issue-home','New fault','primary')}</div>
+        ${due.length ? `<p class="sd-followup-alert"><strong>${due.length} follow-up${due.length===1?'':'s'} due.</strong> Check with the resident or authority.</p>` : ''}
+        <div class="sd-report-tabs">${tabs.map(([id,label])=>`<button class="sd-filter" type="button" data-sd="issue-filter" data-value="${id}" aria-pressed="${key===id}">${label} <strong>${counts[id]}</strong></button>`).join('')}</div>
+        ${records.length ? '<ul>'+records.map(row=>`<li><button class="sd-row" type="button" data-sd="issue-detail" data-value="${escape(row.id)}"><span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span><span class="sd-row-main"><strong>${escape(row.area)} · ${kind(row)}</strong><span>${escape(row.reported_at ? stamp(row.reported_at) : 'Draft · report to authority first')}</span></span>${stateBadge(row)}<span class="sd-chevron" aria-hidden="true">›</span></button></li>`).join('')+'</ul>' : '<p class="sd-empty">No reports in this view.</p>'}</section>`,
+      action('issue-home','← Service Delivery','link'));
   }
 
   function confirmation(row) {
-    return `<section class="sd-panel"><h2>Confirm external reporting</h2>
-      <p>Save these details after you have contacted the authority.</p>
+    const eskom = row.supply === 'eskom' && !row.hazard;
+    return `<section class="sd-panel sd-report-step"><h2>Step 2 · Log the report</h2>
+      <p>Complete this only after you have reported the fault to the authority.</p>
       <form data-form="issue-confirm"><div class="field">
-      <label for="sd-reported">Date and time reported (SAST)</label><input id="sd-reported" name="reported" type="datetime-local" required></div>
-      <div class="field"><label for="sd-channel">Reporting channel</label><select id="sd-channel" name="channel">
-      ${selected(channels, row.supply === 'eskom' ? 'whatsapp' : 'phone')}</select></div>
-      <div class="field"><label for="sd-official">Official contacted (if known)</label><input id="sd-official" name="official" maxlength="160"></div>
-      <div class="field"><label for="sd-reference">Reference number</label><input id="sd-reference" name="reference" maxlength="160"></div>
-      <label class="sd-check"><input type="checkbox" name="no_reference">The authority provided no reference number</label>
-      <button class="btn primary">Confirm I reported it externally</button></form></section>`;
+      <label for="sd-reported">When did you report it? (SAST)</label><input id="sd-reported" name="reported" type="datetime-local" value="${escape(dateInput(new Date()))}" max="${escape(dateInput(new Date()))}" required></div>
+      ${eskom ? '<input type="hidden" name="channel" value="whatsapp"><p>Reporting method: Eskom WhatsApp</p>' : `<div class="field"><label for="sd-channel">How did you report it?</label><select id="sd-channel" name="channel">${selected(channels,'phone')}</select></div>`}
+      <div class="field"><label for="sd-reference">Reference number</label><input id="sd-reference" name="reference" maxlength="160" placeholder="Reference from the authority"></div>
+      <label class="sd-check"><input type="checkbox" name="no_reference">No reference received yet</label>
+      ${eskom ? '<div class="field"><label for="sd-meter-first">Customer meter number (if available)</label><input id="sd-meter-first" name="meter" maxlength="120" spellcheck="false"></div><p class="sd-safety-note">If still unresolved after 72 hours, the reference and meter number are needed to escalate to Kevin.</p>' : '<details><summary>Official contacted (optional)</summary><div class="field"><input name="official" maxlength="160" aria-label="Official contacted"></div></details>'}
+      <button class="btn primary">Save confirmed report</button></form></section>`;
   }
 
-  function followups(row) {
-    return `<details class="sd-panel sd-disclosure"><summary>Record or schedule a follow-up</summary><form data-form="issue-followup">
-      <div class="field"><label for="sd-note">Follow-up note</label><textarea id="sd-note" name="note" rows="2" maxlength="1200" required></textarea></div>
-      <div class="field"><label for="sd-next">Next follow-up (optional, SAST)</label><input id="sd-next" name="next" type="datetime-local" value="${escape(dateInput(row.followup_at))}"></div>
-      <button class="btn outline">Save follow-up</button></form></details>
-      <details class="sd-panel sd-disclosure"><summary>Mark issue resolved</summary><form data-form="issue-resolve">
-      <div class="field"><label for="sd-resolution">Resolution note</label><textarea id="sd-resolution" name="note" rows="2" maxlength="1200" required></textarea></div>
-      <button class="btn outline">Record resolution</button></form></details>`;
+  function nextFollowup(row) {
+    return row.followup_at || new Date(new Date(row.reported_at).getTime() + (row.hazard ? 0 : row.supply === 'eskom' ? 72 : 24)*3600000).toISOString();
+  }
+
+  function resolutionForm(row, leader = false) {
+    return `<section class="sd-panel sd-resolution-panel"><h2>${row.service==='water'?'Has the water fault been fixed?':'Has the electricity fault been fixed?'}</h2>
+      <p>${leader?'Only close the report after actual restoration is confirmed.':followupDue(row)?'Follow-up due. Check with the resident or the authority now.':'If the fault is fixed, record the resolution at any time.'}</p>
+      <details class="sd-resolution-choice"><summary>Yes, resolved</summary><form data-form="issue-resolve">
+      <div class="field"><label for="sd-resolution-source">How was it confirmed?</label><select name="source" id="sd-resolution-source" required><option value="">Choose confirmation</option><option>Resident confirmed restoration</option><option>Councillor verified on site</option><option>Authority confirmed restoration</option><option>Other confirmation</option></select></div>
+      <div class="field"><label for="sd-resolution">Details (optional)</label><input id="sd-resolution" name="note" maxlength="900" placeholder="E.g. resident confirmed water is back"></div>
+      <button class="btn primary">Confirm resolved</button></form></details>
+      ${!leader ? `<form class="sd-quick-followup" data-form="issue-followup"><input type="hidden" name="note" value="Fault still outstanding after follow-up"><button class="btn outline">No, still outstanding</button></form>
+      <form class="sd-quick-followup" data-form="issue-followup"><input type="hidden" name="note" value="Restoration not yet confirmed"><button class="btn link">Not yet confirmed</button></form>
+      <p class="sd-safety-note">If not resolved, the next follow-up is in 24 hours. Escalation eligibility is unchanged.</p>
+      <details><summary>Add a follow-up note or choose another date</summary><form data-form="issue-followup"><div class="field"><label for="sd-note">What happened?</label><textarea id="sd-note" name="note" rows="2" maxlength="1200" required></textarea></div>
+      <div class="field"><label for="sd-next">Next follow-up (optional)</label><input id="sd-next" name="next" type="datetime-local" min="${escape(dateInput(new Date()))}"></div><button class="btn outline">Save follow-up</button></form></details>` : ''}
+      </section>`;
   }
 
   function escalation(row) {
     if (row.supply !== 'eskom' || row.hazard || !row.reported_at || row.resolved_at) return '';
-    if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>Request submitted to Kevin. Status: ${escape(row.escalation.status)}.</p></section>`;
+    if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>${row.escalation.status==='actioned'?'Kevin has escalated this fault. It is still outstanding until confirmed fixed.':row.escalation.status==='resolved'?'Escalation closed. Confirm the original fault resolution if necessary.':'Sent to Kevin. Awaiting his action.'}</p></section>`;
     if(row.channel !== 'whatsapp') return '<section class="sd-panel"><h2>Eskom escalation</h2><p>The standard queue requires a confirmed Eskom WhatsApp report. Follow up directly with the provider for other reporting channels.</p></section>';
     const eligible = new Date(new Date(row.reported_at).getTime() + 72 * 3600000);
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
       ${new Date() < eligible
-        ? `<p>If the fault remains unresolved, you can request escalation from <strong>${escape(stamp(eligible))}</strong>.</p>`
+        ? `<p>Wait until <strong>${escape(stamp(eligible))}</strong> (72 hours after reporting). If service is restored sooner, mark it resolved above.</p>`
         : `<p>Eligible after 72 hours. Attach a screenshot of the original Eskom WhatsApp report under Supporting evidence if available, then send the request.</p><form data-form="issue-escalate">
         ${[['reference', 'Eskom reference number'], ['ward', 'Ward'], ['municipality', 'Municipality']].filter(([key]) => !row[key])
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
-        <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false"></div>
+        <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false" value="${escape(row.meter || '')}"></div>
         <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Send escalation request to Kevin</button></form>`}</section>`;
   }
 
@@ -354,7 +363,7 @@ function reviewContact(ctx, row) {
       ['External report', stamp(row.reported_at)], ['Channel', channels[row.channel]], ['Official', row.official],
       ['Reference', row.reference || (row.no_reference ? 'No reference provided' : '')],
       ['Verified by', row.verified_by && `${row.verified_by} · ${stamp(row.verified_at)}`],
-      ['Next follow-up', stamp(row.followup_at)], ['Resolved', stamp(row.resolved_at)],
+      ['Next follow-up', row.reported_at && !row.resolved_at ? stamp(nextFollowup(row)) : ''], ['Resolved', stamp(row.resolved_at)],
     ];
     draw(ctx, escape(row.area), escape(who),
       `<div class="sd-detail-grid"><div class="sd-stack"><section class="sd-panel">
@@ -365,21 +374,21 @@ function reviewContact(ctx, row) {
       ${!ctx.leader && !row.reported_at ? action('issue-edit', 'Edit draft', 'link') : ''}</div>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>
       ${!ctx.leader && !row.reported_at ? confirmation(row) : ''}
-      ${!ctx.leader && row.reported_at && !row.resolved_at ? followups(row) : ''}
+      ${row.reported_at && !row.resolved_at ? resolutionForm(row,ctx.leader) : ''}
       ${!ctx.leader ? escalation(row) : ''}
-      ${ctx.leader && row.reported_at && !row.verified_at ? `<section class="sd-panel"><h2>Record independent verification</h2>
+      ${ctx.leader && row.reported_at && !row.verified_at ? `<details class="sd-panel"><summary>Optional: verify original report</summary>
        <form data-form="issue-verify"><div class="field"><label for="sd-proof">Independent source or confirmation</label>
         <textarea id="sd-proof" name="source" rows="2" maxlength="1200" required placeholder="For example, confirmation from the authority…"></textarea></div>
-        <button class="btn outline">Mark independently verified</button></form></section>` : ''}</div>
+        <button class="btn outline">Mark independently verified</button></form></details>` : ''}</div>
       <div class="sd-stack"><section class="sd-panel"><h2>Supporting evidence</h2>
         ${row.has_evidence ? action('issue-evidence-get', 'Download evidence image') : !ctx.leader ?
           `<form data-form="issue-evidence"><div class="field"><label for="sd-photo">Proof of report or fault (optional image, up to 4 MB)</label>
           <input id="sd-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></div>
           <button class="btn outline">Attach evidence</button></form>` : '<p>No evidence attached.</p>'}</section>
-      <section class="sd-panel"><h2>Issue history</h2><ol class="sd-history">${[...(row.history || [])].reverse().map((event) =>
+      <details class="sd-panel"><summary>Report history</summary><ol class="sd-history">${[...(row.history || [])].reverse().map((event) =>
         `<li><strong>${escape(event.type)}</strong><small>${escape(event.actor)} · ${escape(stamp(event.at))}</small>
         ${event.scheduled_for ? `<p>Scheduled for ${escape(stamp(event.scheduled_for))}</p>` : ''}
-        ${event.note ? `<p>${escape(event.note)}</p>` : ''}</li>`).join('')}</ol></section></div></div>`,
+        ${event.note ? `<p>${escape(event.note)}</p>` : ''}</li>`).join('')}</ol></details></div></div>`,
       action('issues', '← All issues', 'link'));
     if (notice) notify(ctx, notice);
   }
@@ -415,9 +424,9 @@ function reviewContact(ctx, row) {
     const data = new FormData(form), version = row.version;
     const actions = {
       'issue-confirm': ['confirm', {version, reported_at: dateValue(data.get('reported')), channel: data.get('channel'),
-        official: data.get('official'), reference: data.get('reference'), no_reference: data.has('no_reference')}, 'External report confirmed.'],
+        official: data.get('official') || '', reference: data.get('reference') || '', no_reference: data.has('no_reference'), meter: data.get('meter') || ''}, 'Report saved. Your follow-up date has been set.'],
       'issue-followup': ['follow-up', {version, note: data.get('note'), next_at: dateValue(data.get('next'))}, 'Follow-up saved.'],
-      'issue-resolve': ['resolve', {version, note: data.get('note')}, 'Resolution recorded.'],
+      'issue-resolve': ['resolve', {version, note: [data.get('source'),data.get('note')].filter(Boolean).join(' — ')}, 'Resolution recorded. Any linked escalation has been closed.'],
       'issue-verify': ['verify', {version, source: data.get('source')}, 'Independent verification recorded.'],
       'issue-escalate': ['escalate', {meter: data.get('meter'), reference: data.get('reference') || '',
         ward: data.get('ward') || '', municipality: data.get('municipality') || ''}, 'Escalation request recorded for Kevin.'],
@@ -434,7 +443,7 @@ function reviewContact(ctx, row) {
   }
 
   return {
-    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues, authorityLocked, model,
+    open, list, openContacts, draftForm, formAction, change, saveDraft, matchingIssues, authorityLocked, model, followupDue, nextFollowup,
     async resumeDraftContacts(ctx) {
       ctx.issuePane = 'issues';
       await directory(ctx);

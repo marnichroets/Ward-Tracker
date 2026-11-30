@@ -52,6 +52,7 @@ class ConfirmReport(StrictModel):
     official: Short = ""
     reference: Short = ""
     no_reference: bool = False
+    meter: Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")] = ""
 
 
 class VerifyReport(StrictModel):
@@ -146,6 +147,7 @@ def checked_report(issue, body, now):
     return {
         "reported_at": iso(body.reported_at), "channel": body.channel, "official": body.official,
         "reference": body.reference, "no_reference": body.no_reference,
+        "meter": body.meter if issue["supply"] == "eskom" else "",
     }
 
 

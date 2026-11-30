@@ -194,8 +194,8 @@
        ${row.updated_at ? `<p>Last updated by ${escape(row.updated_by)} · ${escape(stamp(row.updated_at))}</p>` : ''}
        ${ctx.leader ? `<form class="sd-inline-form" data-form="status"><div class="field">
          <label for="${statusId}">Escalation status</label><select id="${statusId}" name="status">
-         ${Object.entries(labels).map(([key, label]) => `<option value="${key}" ${key === row.status ? 'selected' : ''}>${label}</option>`).join('')}
-         </select></div><button class="btn outline">Save status</button></form>` : ''}
+         ${Object.entries(labels).filter(([key])=>!row.issue_id || key!=='resolved' || row.status==='resolved').filter(([key])=>row.status!=='resolved' || !row.issue_id || key==='resolved').map(([key, label]) => `<option value="${key}" ${key === row.status ? 'selected' : ''}>${label}</option>`).join('')}
+         </select></div><button class="btn outline">Save status</button></form>${row.issue_id && row.status!=='resolved'?action('issue-detail','Confirm fault resolved','outline',`data-value="${escape(row.issue_id)}"`):''}` : ''}
        </section>
        ${ctx.leader ? `<section class="sd-panel sd-copy-card"><h2>Ready to escalate</h2>
          <p>Copy the report and download any supporting evidence. Contact Eskom through your approved channel, then update the status.</p>
@@ -272,10 +272,12 @@
     if (form.dataset.form === 'login') return logIn(ctx, form);
     if (form.dataset.form?.startsWith('inventory-')) return inventory.submit(ctx, form);
     if (form.dataset.form?.startsWith('issue-')) return issues.formAction(ctx, form);
+    if (form.elements.status.value === 'resolved' && ctx.detail.status !== 'resolved' && !confirm('Confirm the fault has actually been fixed.')) return;
     if (form.elements.status.value === 'actioned' && ctx.detail.status !== 'actioned' &&
         !confirm('Confirm you have actioned this escalation externally.')) return;
     const {id, version} = ctx.detail;
     ctx.detail = await json(ctx, `${endpoint}/${id}/status`, 'PATCH', {status: form.elements.status.value, version});
+    await loadEscalationEvidence(ctx);
     return detail(ctx, 'Escalation status updated.');
   }
 

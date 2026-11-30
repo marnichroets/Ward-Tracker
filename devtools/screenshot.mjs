@@ -121,7 +121,7 @@ export const SCENARIOS = {
     actions: serviceLeader + `
       const count = document.querySelectorAll(root + ' .sd-row').length;
       if (count < 1) throw new Error('Missing seeded reports');
-      await expect('.sd-reports-focus', 'Submitted reports');
+      await expect('.sd-reports-focus', 'All reports');
       await expect('.sd-eskom-focus', 'awaiting your action');
       if(document.querySelector(root+' [data-sd="inventory"], '+root+' [data-sd="issue-contacts"]')) throw new Error('Unrelated navigation visible');
       if(document.querySelectorAll(root+' [data-sd="eskom-register"]').length!==1)throw new Error('Duplicate escalation shortcuts');
@@ -166,14 +166,14 @@ export const SCENARIOS = {
       prepared.requestSubmit();
       await unlock('local-councillor-service-demo');
       const external = await waitFor(root + ' [data-form="issue-confirm"]');
-      await expect('.sd-badge', 'Awaiting external reporting');
+      await expect('.sd-badge', 'Not yet reported');
       set(external, 'reported', localDateTime(-1));
       external.elements.no_reference.checked = true;
       external.requestSubmit();
       await waitFor(root + ' [data-form="issue-followup"]');
-      await expect('.sd-badge', 'Councillor-confirmed');
+      await expect('.sd-badge', 'Outstanding');
       await expect('.sd-details', 'No reference provided');
-      const follow = await waitFor(root + ' [data-form="issue-followup"]');
+      const follow = await waitFor(root + ' details [data-form="issue-followup"]');
       follow.closest('details').open = true;
       set(follow, 'note', 'Check with the authority tomorrow.');
       set(follow, 'next', localDateTime(24));
