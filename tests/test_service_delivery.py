@@ -90,9 +90,10 @@ def sign_in(client, person):
 
 
 def leader(client):
-    response = client.post(BASE + "/leader/login", headers=bearer(main.make_leader_token()), json={"code": CODE})
-    assert response.status_code == 200, response.text
-    return bearer(response.json()["token"])
+    # Use the ordinary signed leadership session for every service/inventory test.
+    auth = bearer(main.make_leader_token())
+    assert client.get(BASE + "/escalations", headers=auth).status_code == 200
+    return auth
 
 
 def submit(client, auth, escalation=None, request_id=None):
@@ -164,7 +165,9 @@ def test_private_access_rotation_and_retry(app):
     assert row["ward"] == "Ward 4" and row["municipality"] == "Amahlathi"
     assert submit(client, one, request_id=request_id).json()["id"] == row["id"]
     url = BASE + "/escalations/" + row["id"]
-    assert client.get(url, headers=legacy_leader).status_code == 401
+    assert client.get(url, headers=legacy_leader).status_code == 200
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=bearer("invalid-token")).status_code == 401
     assert client.get(url, headers=legacy_admin).status_code == 401
     assert client.get(url, headers=two).status_code == 404
     assert client.get(url, headers=one).json()["reference"] == REFERENCE

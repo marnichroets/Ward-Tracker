@@ -97,6 +97,10 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
 
     async def access(authorization: str | None = Header(None)):
         claims = decode(authorization, "Sign in to access Eskom escalations.")
+        # The ordinary leadership token is already authenticated and role-scoped.
+        # Never accept an admin token or an arbitrary councillor token as leadership.
+        if claims.get("role") == "coordinator_leader" and not claims.get("scope"):
+            return {"leader": True, "name": "Kevin"}
         if claims.get("scope") != "eskom_escalations":
             raise HTTPException(401, "Sign in to access Eskom escalations.")
         role = claims.get("role")
@@ -116,6 +120,15 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
                     "ward": safe_normalize_actual_ward_value(person.get("actual_ward") or person.get("ward")),
                 }
         raise HTTPException(401, "Your Eskom escalation session has ended. Sign in again.")
+
+    async def inventory_access(authorization: str | None = Header(None)):
+        claims = decode(authorization, "Sign in to access inventory.")
+        if claims.get("role") == "admin" and not claims.get("scope"):
+            return {"coordinator": True, "leader": False, "name": "Coordinator"}
+        actor = await access(authorization)
+        if not actor["leader"]:
+            raise HTTPException(403, "Inventory is managed by the coordinator.")
+        return actor
 
     async def scoped(escalation_id, actor):
         query = {"_id": object_id(escalation_id)}
@@ -224,9 +237,11 @@ def router_for(*, database, roster, require_admin, require_leader, decode, issue
         return serialize(updated, DETAIL_FIELDS)
 
     @router.get("/calendar")
-    async def councillor_calendar(start: str, end: str, _: dict = Depends(access)):
+    async def restricted_calendar(start: str, end: str, actor: dict = Depends(access)):
+        if not actor["leader"]:
+            raise HTTPException(403, "The constituency calendar is available to leadership and coordinators only.")
         return await calendar_events(start, end)
 
     register_issue_routes(router, database=database, access=access, prepare_image=prepare_image, escalations=escalations)
-    router.include_router(inventory_router(database, roster, access, PrivateRoute))
+    router.include_router(inventory_router(database, roster, inventory_access, PrivateRoute))
     return router

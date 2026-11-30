@@ -241,7 +241,7 @@
 .sd-module .sd-panel form label,.sd-module .field label{font-size:13px;letter-spacing:0;text-transform:none;color:var(--ink-2);line-height:1.4}
 .sd-module .sd-panel form input,.sd-module .sd-panel form select,.sd-module .sd-panel form textarea{font-size:16px}
 .sd-module .sd-panel form select,.sd-module .sd-panel form input:not([type=checkbox]):not([type=file]){min-height:44px}
-@media(min-width:860px){.home-tool-list{grid-template-columns:repeat(3,minmax(0,1fr))}.home-tool+.home-tool{border-top:0;border-left:1px solid var(--line-soft)}.home-tool{grid-template-columns:36px minmax(0,1fr) 12px;gap:10px}.home-tool-icon{width:36px;height:36px}}
+@media(min-width:860px){.home-tool-list{grid-template-columns:repeat(2,minmax(0,1fr))}.home-tool+.home-tool{border-top:0;border-left:1px solid var(--line-soft)}.home-tool{grid-template-columns:36px minmax(0,1fr) 12px;gap:10px}.home-tool-icon{width:36px;height:36px}}
 @media(max-width:430px){#screenWho .brand h1{font-size:28px}.home-tool{padding:11px 12px;gap:9px}.home-tool-text small{font-size:12px}.sd-module .sd-heading h1{font-size:25px}.sd-module .sd-panel{border-radius:10px}.sd-module .sd-row{min-height:64px}}
 
 /* Final reporting-screen hierarchy: compact, readable and no redundant back links. */
@@ -268,3 +268,8 @@
 .sd-login h2{font-size:18px}.sd-login .btn{width:100%}
 .pho-coverage-row{min-height:54px}.pho-panel header p,.pho-scope span{font-size:13px}
 @media(max-width:430px){#serviceCouncillorMount .sd-heading{flex-direction:row;flex-wrap:wrap;align-items:center}.sd-quick-report .sd-location{margin-bottom:9px}.sd-quick-report .sd-form-divider h2{font-size:16px}.sd-module .sd-panel p{font-size:14px}.sd-module .sd-panel p.sd-safety-note{font-size:12.5px}}
+
+.sd-eskom-priority{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;border-left:4px solid var(--blue)}
+.sd-eskom-priority h2{margin-bottom:6px}.sd-eskom-priority p{margin:4px 0}.sd-eskom-priority .btn{flex-shrink:0}
+@media(max-width:680px){.sd-eskom-priority{align-items:stretch;flex-direction:column}.sd-eskom-priority .btn{width:100%}}
+#coordinatorInventoryMount .sd-panel{margin-bottom:12px}#coordinatorInventoryMount details{margin:8px 0}

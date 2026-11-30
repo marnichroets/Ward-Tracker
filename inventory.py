@@ -111,36 +111,41 @@ def router_for(database, roster, access, route_class):
                 return
         raise HTTPException(409, "Inventory changed. Refresh before saving.")
 
-    def lead(actor):
-        if not actor["leader"]:
-            raise HTTPException(403, "Leadership access required.")
+    def view(actor):
+        if not (actor.get("leader") or actor.get("coordinator")):
+            raise HTTPException(403, "Coordinator or leadership access required.")
+
+    def edit(actor):
+        if not actor.get("coordinator"):
+            raise HTTPException(403, "Only the coordinator can edit inventory.")
 
     @router.get("/inventory")
     async def get_inventory(actor=Depends(access)):
+        view(actor)
         doc = await state()
-        if actor["leader"]:
-            holders = [{"id": k, **v} for k, v in (await known(doc)).items()]
-        else:
-            owner = str(actor["owner_id"])
-            holders = [{"id": owner, **doc["holders"].get(owner, empty(actor["name"]))}]
+        holders = [{"id": k, **v} for k, v in (await known(doc)).items()]
         return {"version": doc["version"], "holders": holders, "summary": summary(holders), "categories": CATEGORIES}
 
     @router.put("/inventory/mine")
     async def confirm(body: Confirmation, actor=Depends(access)):
-        if actor["leader"]:
-            raise HTTPException(403, "Use your own holder profile to confirm inventory.")
+        raise HTTPException(403, "Inventory is managed by the coordinator.")
+
+    @router.put("/inventory/holders/{holder_id}")
+    async def update_holder(holder_id: str, body: Confirmation, actor=Depends(access)):
+        edit(actor)
         doc = await state()
-        owner = str(actor["owner_id"])
-        holders = doc["holders"]
-        holders[owner] = record(holders.get(owner, empty(actor["name"])), "Confirmed inventory", actor["name"],
-                                items=checked(body.items), request_2027=body.request_2027,
-                                confirmed_at=datetime.now(timezone.utc).isoformat())
-        await save(doc, body.version, holders)
-        return holders[owner]
+        holders = await known(doc)
+        if holder_id not in holders:
+            raise HTTPException(404, "Equipment holder not found.")
+        doc["holders"][holder_id] = record(holders[holder_id], "Inventory recorded by coordinator", actor["name"],
+            items=checked(body.items), request_2027=body.request_2027,
+            confirmed_at=datetime.now(timezone.utc).isoformat())
+        await save(doc, body.version, doc["holders"])
+        return doc["holders"][holder_id]
 
     @router.post("/inventory/transfer")
     async def transfer(body: Transfer, actor=Depends(access)):
-        lead(actor)
+        edit(actor)
         doc = await state()
         if doc["version"] != body.version:
             raise HTTPException(409, "Inventory changed. Refresh before saving.")
@@ -170,7 +175,7 @@ def router_for(database, roster, access, route_class):
     @router.post("/inventory/holders")
     async def add_holder(body: HolderChange, actor=Depends(access)):
         from uuid import uuid4
-        lead(actor)
+        edit(actor)
         if not body.name:
             raise HTTPException(422, "Enter the equipment holder's name.")
         doc = await state()
@@ -183,7 +188,7 @@ def router_for(database, roster, access, route_class):
 
     @router.post("/inventory/holders/{holder_id}/request")
     async def request_confirmation(holder_id: str, body: HolderChange, actor=Depends(access)):
-        lead(actor)
+        edit(actor)
         doc = await state()
         holders = await known(doc)
         if holder_id not in holders:
@@ -194,7 +199,7 @@ def router_for(database, roster, access, route_class):
 
     @router.get("/inventory.xlsx")
     async def export(actor=Depends(access)):
-        lead(actor)
+        view(actor)
         holders = list((await known(await state())).values())
         workbook = Workbook()
         overview = workbook.active
@@ -215,7 +220,7 @@ def router_for(database, roster, access, route_class):
 
     @router.get("/inventory.pdf")
     async def export_pdf(actor=Depends(access)):
-        lead(actor)
+        view(actor)
         holders = list((await known(await state())).values())
         return Response(inventory_pdf(holders, summary(holders)), media_type="application/pdf",
                         headers={"Content-Disposition": "attachment; filename=inventory.pdf", "Cache-Control": "no-store"})

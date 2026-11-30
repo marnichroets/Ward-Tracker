@@ -77,8 +77,8 @@ const serviceHelpers = `
   const localDateTime = (hours) => new Date(Date.now() + hours * 3600000 + 7200000).toISOString().slice(0, 16);`;
 const serviceLeader = `const root = '#leaderServiceView';` + serviceHelpers + `
   document.getElementById('leaderNavService').click();
-  await unlock('local-kevin-service-demo');
-  await waitFor(root + ' .sd-case-list');`;
+  await waitFor(root + ' .sd-case-list');
+  if(document.querySelector(root+' [data-form="login"]'))throw new Error('Unexpected second leadership login');`;
 const serviceCouncillor = candidateSignIn + `const root = '#serviceCouncillorMount';` + serviceHelpers + `
   document.getElementById('serviceCouncillorOpen').click();
   await waitFor(root + ' [data-sd="issue-service"]');`;
@@ -104,22 +104,18 @@ export const SCENARIOS = {
       select.dispatchEvent(new Event('change',{bubbles:true}));
       if(document.querySelectorAll('.pho-data tbody tr').length!==8)throw new Error('Period filtering failed');
       return {chart:true,period:8};` },
-  'inventory-executive-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
-    actions: candidateSignIn + `
-      const wait = async (selector) => {
-        for(let i=0;i<60;i++){const target=document.querySelector(selector);if(target)return target;await new Promise(r=>setTimeout(r,100));}
-        throw new Error('Missing '+selector);
-      };
-      document.getElementById('myInventory').click();
-      const login=await wait('#serviceCouncillorMount [data-form=login]');
-      login.elements.code.value='local-councillor-service-demo';
-      login.requestSubmit();
-      const form=await wait('[data-form=inventory-save]');
+  'inventory-executive-phone': { vp: PHONE, login: adminLogin, hash: '#admin', waitFor: '#coordTabReports',
+    actions: `const root = '#coordinatorInventoryMount';` + serviceHelpers + `
+      document.getElementById('coordTabReports').click();
+      document.getElementById('coordinatorInventoryOpen').click();
+      const edit=await waitFor(root+' [data-sd="inventory-edit"]');
+      edit.closest('details').open=true;
+      edit.click();
+      const form=await waitFor(root+' [data-form="inventory-save"]');
       form.querySelector('[data-sd=inventory-plus]').click();
-      await new Promise(r=>setTimeout(r,100));
       form.requestSubmit();
-      for(let i=0;i<40&&!document.querySelector('.sd-message')?.textContent.includes('Inventory saved');i++)await new Promise(r=>setTimeout(r,100));
-      if(!document.querySelector('.sd-message')?.textContent.includes('Inventory saved'))throw new Error('Inventory save failed');
+      for(let i=0;i<60&&!document.querySelector(root+' .sd-message')?.textContent.includes('Inventory saved');i++)await pause();
+      await expect('.sd-message','Inventory saved');
       return {saved:true};` },
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
@@ -127,6 +123,7 @@ export const SCENARIOS = {
       if (count < 5) throw new Error('Missing seeded accountability issues');
       await expect('.sd-kpis', 'Independently verified');
       await expect('.sd-case-list', 'Awaiting external reporting');
+      await expect('.sd-eskom-priority', 'awaiting action');
       return {count, separateEscalationQueue: !!document.querySelector(root + ' [data-sd="eskom-register"]')};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
@@ -304,7 +301,9 @@ export const SCENARIOS = {
   // form already in that week; saves land on that week's list with a
   // confirmation naming the week and day.
   'candidate-home-large-phone': { vp: LARGE_PHONE, hash: '', waitFor: '#whoName', actions: candidateSignIn + `
-    for(const id of ['serviceCouncillorOpen','serviceCouncillorCalendar','myInventory']){
+    if(document.getElementById('serviceCouncillorCalendar'))throw new Error('Councillor calendar visible');
+    if(document.getElementById('myInventory'))throw new Error('Councillor inventory visible');
+    for(const id of ['serviceCouncillorOpen']){
       const target=document.getElementById(id);
       if(!target || target.getBoundingClientRect().height<44)throw new Error('Missing accessible workspace destination '+id);
     }
@@ -312,9 +311,10 @@ export const SCENARIOS = {
   'leader-inventory-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: `const root = '#leaderServiceView';` + serviceHelpers + `
       document.getElementById('leaderNavInventory').click();
-      await unlock('local-kevin-service-demo');
       await waitFor(root+' [data-sd="inventory-pdf"]');
+      if(document.querySelector(root+' [data-form="login"]'))throw new Error('Unexpected second leadership login');
       await expect('h1','Constituency inventory');
+      if(document.querySelector(root+' [data-sd="inventory-edit"], '+root+' [data-form="inventory-transfer"]'))throw new Error('Leadership inventory editing visible');
       document.getElementById('leaderNavService').click();
       await waitFor(root+' .sd-case-list');
       document.getElementById('leaderNavInventory').click();

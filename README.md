@@ -15,7 +15,7 @@ image up to 4 MB. Follow-up notes, scheduling, and resolution stay with the
 issue. The original confirmed report stays in the record, and corrections
 can be documented through follow-up notes.
 
-Kevin signs in to **Service Delivery** to see the issue overview. To record
+Kevin uses the existing leadership sign-in to open **Service Delivery** and **Inventory** without a second access code. To record
 independent verification, enter the provider acknowledgement or other
 independent source you checked. Use **Eskom escalation queue** for requests
 that need intervention. A standard request needs a confirmed, unresolved
@@ -27,8 +27,7 @@ external emergency reporting.
 ## Constituency calendar
 
 Open **Calendar** in the leadership workspace or **Open constituency calendar**
-in coordinator Reports. Councillors can open it from the signed-in Service
-Delivery workspace. Use Day, Week, or Month and filter by event type,
+in coordinator Reports. The constituency calendar is restricted to leadership and coordinators. Use Day, Week, or Month and filter by event type,
 municipality, or status. Select an event for its details. Coordinators can
 schedule, reschedule, mark complete, or cancel meetings in the calendar.
 Activity and service events are derived from their underlying records.
@@ -51,7 +50,7 @@ restarts.
 | Role | Local access |
 | --- | --- |
 | Councillor | Choose **Ayanda Zondi** and use `local-councillor-service-demo` to save or view issues. |
-| Leadership / PHO | PIN `2222`, then `local-kevin-service-demo` to unlock Service Delivery. |
+| Leadership / PHO | PIN `2222`; Service Delivery and Inventory open directly. |
 | Coordinator | PIN `1111`, then `local-provisioner-service-demo` when issuing an access code. |
 
 ```powershell
