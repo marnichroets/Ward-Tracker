@@ -381,13 +381,13 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
     comparison: {},
     period: { label: 'This week' },
   });
-  ['Total Activities', 'Canvassing Activities', 'Candidates Reporting', 'Wards Active', 'Active Campaigns']
+  ['Total Activities', 'Canvassing Activities', 'Councillors Reporting', 'Wards Active', 'Active Campaigns']
     .forEach((label) => assert.ok(html_out.includes(label), `${label} KPI must render`));
   assert.ok(html_out.includes('2/4'), 'Wards Active must show active/total as X/Y');
-  assert.ok(html_out.includes('8<small>of 24</small>'), 'Candidates Reporting must show submitted of expected');
+  assert.ok(html_out.includes('8<small>of 24</small>'), 'Councillors Reporting must show submitted of expected');
   assert.ok(html_out.includes('33% of the roster'), 'participation share must be derived from the same submitted/expected pair');
   assert.ok(!html_out.includes('Officially Captured'), 'manual capture KPI is not exposed');
-  assert.ok(!html_out.includes('Candidates Who Logged'), 'the retired "Candidates Who Logged" card must not return');
+  assert.ok(!html_out.includes('Councillors Who Logged'), 'the retired "Councillors Who Logged" card must not return');
   assert.strictEqual((html_out.match(/class="leader-kpi"/g) || []).length, 5, 'exactly 5 KPI cards must render');
   assert.ok((html_out.match(/class="kspark"/g) || []).length >= 3, 'trend-bearing KPIs carry a sparkline from operational_trend');
 
@@ -503,7 +503,7 @@ const vizHelperSrc = ['vizAttrs', 'vizNiceStep', 'vizColumnPath', 'vizColumnsSvg
   const order = ['Amahlathi::Ward 1', 'Amahlathi::Ward 2', 'Amahlathi::Ward 10'].map((k) => out.indexOf(`data-drill-value="${k}"`));
   assert.ok(order.every((i) => i >= 0) && order[0] < order[1] && order[1] < order[2], 'wards must keep the backend natural order, not be re-sorted by activity count');
   assert.ok(!out.includes(XSS) && out.includes('&lt;img'), 'candidate names must be HTML-escaped');
-  assert.ok(out.includes('No candidate assigned'), 'an uncovered ward says so plainly');
+  assert.ok(out.includes('No councillor assigned'), 'an uncovered ward says so plainly');
   assert.strictEqual(elements.leaderWardCoverageLabel.textContent, '2 of 3 wards active');
   assert.ok(/<details class="ward-group"[^>]*open/.test(out), 'municipality groups are open by default on wide screens');
   assert.ok(out.includes('2 of 3 active'), 'a collapsed group still shows its active-ward count in the summary line');

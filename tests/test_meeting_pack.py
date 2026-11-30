@@ -161,7 +161,7 @@ class FigureTests(unittest.TestCase):
             self.assertIn(f"{idle} ward", titles)
         not_logged = d["candidate_activity"]["not_logged"]
         if not_logged:
-            item = next(a for a in p["attention"] if "candidates have no recorded activities in this period" in a["title"])
+            item = next(a for a in p["attention"] if "councillors have no recorded activities in this period" in a["title"])
             self.assertEqual(len(item["items"]), len(not_logged))
 
     def test_empty_data(self):

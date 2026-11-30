@@ -173,7 +173,7 @@ function periodFns(weekValue, lengthValue) {
   assert.ok(!out.includes('<script>alert(1)</script>') && out.includes('&lt;script&gt;'), 'activity labels are escaped');
   assert.ok(!out.includes('Official Capture') && !out.includes('Most active candidates'), 'retired capture and candidate ranking are absent');
   ['Period in progress — includes planned activities', '24 completed · 24 planned', '18 of 28', 'Completed (date reached)',
-    'Planned (future date)', 'No activities are planned for the next 14 days yet.', 'Activity types recorded (no candidate ranking)'].forEach((t) => {
+    'Planned (future date)', 'No activities are planned for the next 14 days yet.', 'Activity types recorded (no councillor ranking)'].forEach((t) => {
     assert.ok(out.includes(t), `preview must show: ${t}`);
   });
   assert.strictEqual(view.meetingDates.textContent, pack.period.label, 'the confirmed dates come from the generated pack');

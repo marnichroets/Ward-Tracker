@@ -33,7 +33,7 @@ class Stage4ReviewTests(unittest.TestCase):
         p = self.pack('2026-09-14', '2026-09-20', docs)
         self.assertEqual((p['kpis']['completed'], p['kpis']['planned']), (0, 1))
         self.assertEqual(p['period']['state'], 'not_started')
-        self.assertEqual(p['tiles'][2]['label'], 'Candidates planned')
+        self.assertEqual(p['tiles'][2]['label'], 'Councillors planned')
         self.assertEqual(p['tiles'][3]['label'], 'Wards planned')
         self.assertNotIn('capture', p)
         self.assertNotIn('top', p['participation'])

@@ -368,11 +368,11 @@ class LeadershipReportingTests(unittest.TestCase):
         self.assertEqual(week_line, f"Week: {dashboard['period']['label']}")
         total_activities_line = next(r[0] for r in values if r[0] and str(r[0]).startswith("Total activities this week: "))
         self.assertEqual(total_activities_line, f"Total activities this week: {dashboard['kpis']['total_activities']}")
-        total_candidates_line = next(r[0] for r in values if r[0] and str(r[0]).startswith("Total candidates this week: "))
-        self.assertEqual(total_candidates_line, f"Total candidates this week: {len(ca['logged'])}")
+        total_candidates_line = next(r[0] for r in values if r[0] and str(r[0]).startswith("Total councillors this week: "))
+        self.assertEqual(total_candidates_line, f"Total councillors this week: {len(ca['logged'])}")
         submission_line = next((r[0] for r in values if r[0] and str(r[0]).startswith("Submission status: ")), None)
         expected = dashboard["kpis"]["candidate_participation"]["expected"]
-        self.assertEqual(submission_line, f"Submission status: {len(ca['logged'])} of {expected} candidates submitted")
+        self.assertEqual(submission_line, f"Submission status: {len(ca['logged'])} of {expected} councillors submitted")
 
         header_row_idx = next(i for i, r in enumerate(values) if r[0] == "Name")
         self.assertEqual(values[header_row_idx][1], "Municipality / Assigned Area")

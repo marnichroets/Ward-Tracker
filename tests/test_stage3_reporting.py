@@ -183,7 +183,7 @@ class ReportOutputTests(unittest.TestCase):
         import pdf_reports
 
         text = pdf_text(pdf_reports.weekly_report_pdf_bytes(self.dash, "All municipalities"))
-        order = ["Weekly Activity Report", "Weekly Activity Summary", "Candidates Who Logged",
+        order = ["Weekly Activity Report", "Weekly Activity Summary", "Councillors Who Logged",
                  "Completed and Planned Activities", "Municipality Summary", "Activity Mix",
                  "generated directly from the Ward Tracker Leadership Dashboard"]
         positions = [text.index(heading) for heading in order]
@@ -275,7 +275,7 @@ class ReportOutputTests(unittest.TestCase):
 
         weeks = lr.trend_report_weeks(self.data["entries"], self.data["roster"], weeks_back=8, now=NOW)
         text = pdf_text(pdf_reports.trend_report_pdf_bytes(weeks, "All municipalities"))
-        self.assertIn("Candidates Reporting", text)
+        self.assertIn("Councillors Reporting", text)
         for week in weeks:
             self.assertIn(f"{week['candidates_reporting']} / {week['candidates_expected']}", text)
 
