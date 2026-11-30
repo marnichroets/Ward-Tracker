@@ -1,3 +1,4 @@
+async function main() {
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -116,3 +117,6 @@ assert.ok(!htmlSource.includes('Find contacts, prepare and track reports'));
 }
 
 console.log('Service Delivery wording, overdue leadership filter, prioritisation and escalation queue clarity passed');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
