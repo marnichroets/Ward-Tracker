@@ -17,3 +17,8 @@ assert.deepEqual(ids('reported',{municipality:'Amahlathi',search:'village a'}),[
 assert.deepEqual(ids(null,{service:'electricity',owner:'Person B'}),[2]);
 assert.deepEqual(ids('resolved'),[3]);
 console.log('Service issue filters and follow-up eligibility passed');
+
+assert.deepEqual(ids('outstanding'),[1,4]);
+assert.equal(window.createServiceIssues({}).followupDue({supply:'eskom', reported_at:'2026-11-26T10:00:00Z'},new Date('2026-11-29T10:00:00Z')),true);
+assert.equal(window.createServiceIssues({}).followupDue({supply:'eskom', reported_at:'2026-11-26T10:00:00Z'},new Date('2026-11-29T09:59:59Z')),false);
+assert.equal(window.createServiceIssues({}).followupDue({supply:'eskom', reported_at:'2026-11-26T10:00:00Z',resolved_at:'2026-11-27T00:00:00Z'},new Date('2026-11-29T10:00:00Z')),false);
