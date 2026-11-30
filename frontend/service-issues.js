@@ -147,7 +147,7 @@ function reviewContact(ctx, row) {
       <div class="sd-form-divider"><h2>Where is the problem?</h2></div>
       <div class="field"><label for="sd-area">Affected area</label><input name="area" id="sd-area" maxlength="160" required placeholder="Village, street or location" value="${escape(d.area || '')}"></div>
       <div class="field"><label for="sd-description">What is wrong?</label><textarea name="description" id="sd-description" rows="2" maxlength="1200" required placeholder="Briefly describe the fault">${escape(d.description || '')}</textarea></div>
-      <div class="sd-actions sd-report-actions">${d.supply !== 'unknown' && d.authority ? action('issue-copy-draft', 'Copy report text') : ''}<button class="btn primary">Continue to log report</button></div>
+      <div class="sd-actions sd-report-actions">${d.supply !== 'unknown' && d.authority ? action('issue-copy-draft', 'Copy report text') : ''}<button class="btn primary">Save fault details</button></div>
       <p class="sd-safety-note">${d.supply !== 'unknown' && d.authority ? 'Copy report text prepares a message with the location and fault details. Paste it into your own message to the responsible office; the app does not send it.' : 'Choose the correct supply and responsible authority to prepare a message. You can still save the fault details as a draft.'}</p>
       <p class="sd-safety-note">Saving these details does not contact the authority. You can save a draft and finish it later.</p></form>
       <textarea class="sd-message-copy" aria-label="Prepared reporting message" readonly hidden></textarea></section>`,
@@ -252,11 +252,12 @@ function reviewContact(ctx, row) {
     const result = ctx.issueData;
     const key = ctx.issueFilter || 'reported';
     const reports = matchingIssues(result.issues,key,ctx.issueQuery);
+    if (key === 'due') reports.sort((a,b) => new Date(nextFollowup(a)).getTime() - new Date(nextFollowup(b)).getTime());
     const queue = (ctx.eskomRequests || []).filter(r => r.status === 'new' || r.status === 'actioned')
       .sort((a,b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) ||
         String(a.created_at || '').localeCompare(String(b.created_at || '')));
-    const reportFilters = [['reported','All reports'],['outstanding','Outstanding'],['resolved','Resolved'],['drafts','Not yet reported']];
-    const totals = {reported:result.issues.filter(r=>r.reported_at).length,outstanding:result.issues.filter(r=>r.reported_at&&!r.resolved_at).length,drafts:result.issues.filter(r=>!r.reported_at).length,resolved:result.issues.filter(r=>r.resolved_at).length};
+    const reportFilters = [['reported','All reports'],['due','Follow-up due'],['outstanding','Outstanding'],['resolved','Resolved'],['drafts','Not yet reported']];
+    const totals = {reported:result.issues.filter(r=>r.reported_at).length,due:matchingIssues(result.issues,'due').length,outstanding:result.issues.filter(r=>r.reported_at&&!r.resolved_at).length,drafts:result.issues.filter(r=>!r.reported_at).length,resolved:result.issues.filter(r=>r.resolved_at).length};
     const eskRows = queue.length ? '<ul>'+queue.map(row=>`<li><button type="button" class="sd-row" data-sd="detail" data-value="${escape(row.id)}">
       <span class="sd-service-mark" aria-hidden="true">E</span><span class="sd-row-main"><strong>${escape(row.area)}</strong>
       <span>${escape([row.ward,row.municipality,row.owner_name].filter(Boolean).join(' · '))}</span>
@@ -339,7 +340,8 @@ function reviewContact(ctx, row) {
           .map(([key, label]) => `<div class="field"><label for="sd-escalate-${key}">${label}</label>
           <input id="sd-escalate-${key}" name="${key}" maxlength="160" required></div>`).join('')}
         <div class="field"><label for="sd-meter">Customer meter number</label><input id="sd-meter" name="meter" required maxlength="120" spellcheck="false" value="${escape(row.meter || '')}"></div>
-        <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Send escalation request to Kevin</button></form>`}</section>`;
+        <label class="sd-check"><input type="checkbox" required> The fault is still unresolved.</label><button class="btn primary">Submit to Kevin’s escalation queue</button></form>
+        <p class="sd-safety-note">This adds the request to Kevin’s Ward Tracker queue for review. It does not send him a WhatsApp or email notification.</p>`}</section>`;
   }
 
   function issueDetail(ctx, notice) {
@@ -417,7 +419,7 @@ function reviewContact(ctx, row) {
       'issue-resolve': ['resolve', {version, note: [data.get('source'),data.get('note')].filter(Boolean).join(' — ')}, 'Resolution recorded. Any linked escalation has been closed.'],
       'issue-verify': ['verify', {version, source: data.get('source')}, 'Independent verification recorded.'],
       'issue-escalate': ['escalate', {meter: data.get('meter'), reference: data.get('reference') || '',
-        ward: data.get('ward') || '', municipality: data.get('municipality') || ''}, 'Escalation request recorded for Kevin.'],
+        ward: data.get('ward') || '', municipality: data.get('municipality') || ''}, 'Escalation request added to Kevin’s Ward Tracker queue.'],
     };
     if (name === 'issue-evidence') {
       const file = form.elements.photo.files[0];
