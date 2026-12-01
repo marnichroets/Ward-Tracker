@@ -12,8 +12,9 @@ import service_issues as si
 from service_contacts import register_contact_routes
 
 LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority", "owner_name",
-               "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard")
-DETAIL_FIELDS = (*LIST_FIELDS, "description", "channel", "official", "reference", "no_reference",
+               "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard",
+               "eskom_check_after", "channel")
+DETAIL_FIELDS = (*LIST_FIELDS, "description", "official", "reference", "no_reference",
                  "verified_by", "version", "history", "meter", "supplier_confirmed")
 
 
@@ -83,6 +84,14 @@ def register_issue_routes(router, *, database, access, escalations):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    def report_fields(issue, report, now):
+        fields = checked(si.checked_report, issue, report, now)
+        hours = 0 if issue.get("hazard") else (72 if issue["supply"] == "eskom" else 24)
+        return {**fields, "followup_at": sd.iso(report.reported_at + timedelta(hours=hours))}
+
+    def history_event(actor, at, kind, note=""):
+        return {"at": at, "actor": actor["name"], "type": kind, "note": note}
+
     async def update(doc, version, fields, actor, event=None, note=""):
         if doc["version"] != version:
             raise HTTPException(409, "This issue was updated. Reopen it before making changes.")
@@ -90,7 +99,7 @@ def register_issue_routes(router, *, database, access, escalations):
             history = doc.get("history", [])
             if len(history) >= 500:
                 raise HTTPException(409, "This issue has reached its history limit.")
-            record = {"at": sd.iso(sd.now_utc()), "actor": actor["name"], "type": event, "note": note}
+            record = history_event(actor, sd.iso(sd.now_utc()), event, note)
             if fields.get("followup_at"):
                 record["scheduled_for"] = fields["followup_at"]
             fields["history"] = [*history, record]
@@ -122,12 +131,16 @@ def register_issue_routes(router, *, database, access, escalations):
         existing = await collection().find_one({"_id": oid, "owner_id": actor["owner_id"]})
         if existing:
             return detail(existing, actor)
-        now = sd.iso(sd.now_utc())
+        now = sd.now_utc()
+        stamp = sd.iso(now)
         doc = {
             **checked(si.checked_fields, body, actor), "_id": oid, "owner_id": actor["owner_id"],
-            "owner_slug": actor["slug"], "owner_name": actor["name"], "version": 1, "created_at": now,
-            "history": [{"at": now, "actor": actor["name"], "type": "Draft saved", "note": ""}],
+            "owner_slug": actor["slug"], "owner_name": actor["name"], "version": 1, "created_at": stamp,
+            "history": [history_event(actor, stamp, "Draft saved")],
         }
+        if body.report:
+            doc.update(report_fields(doc, body.report, now))
+            doc["history"].append(history_event(actor, stamp, "External report confirmed by councillor"))
         try:
             await collection().insert_one(doc)
         except DuplicateKeyError:
@@ -146,22 +159,27 @@ def register_issue_routes(router, *, database, access, escalations):
         if actor["leader"]:
             raise denied()
         doc = await scoped(issue_id, actor)
+        fields = checked(si.checked_fields, body, actor)
+        if body.report:
+            fields.update(report_fields(fields, body.report, sd.now_utc()))
         if doc.get("reported_at"):
+            if body.report and all(doc.get(key) == value for key, value in fields.items() if key != "followup_at"):
+                return detail(doc, actor)
             raise HTTPException(409, "A confirmed report is preserved in the history. Add a follow-up to record a correction.")
-        return detail(await update(doc, body.version, checked(si.checked_fields, body, actor), actor, "Draft updated"), actor)
+        event = "External report confirmed by councillor" if body.report else "Draft updated"
+        return detail(await update(doc, body.version, fields, actor, event), actor)
 
     @router.post("/issues/{issue_id}/confirm")
     async def confirm_report(issue_id: str, body: si.ConfirmReport, actor: dict = Depends(access)):
         if actor["leader"]:
             raise denied()
         doc = await scoped(issue_id, actor)
-        fields = checked(si.checked_report, doc, body, sd.now_utc())
+        fields = report_fields(doc, body, sd.now_utc())
         if doc.get("reported_at"):
-            if all((doc.get(k) or "") == v if k == "meter" else doc.get(k) == v for k, v in fields.items()):
+            if all((doc.get(k) or "") == v if k == "meter" else doc.get(k) == v
+                   for k, v in fields.items() if k != "followup_at"):
                 return detail(doc, actor)
             raise HTTPException(409, "The original external report has already been confirmed.")
-        hours = 0 if doc.get("hazard") else (72 if doc["supply"] == "eskom" else 24)
-        fields["followup_at"] = sd.iso(body.reported_at + timedelta(hours=hours))
         return detail(await update(doc, body.version, fields, actor, "External report confirmed by councillor"), actor)
 
     @router.post("/issues/{issue_id}/verify")
@@ -190,15 +208,38 @@ def register_issue_routes(router, *, database, access, escalations):
     @router.post("/issues/{issue_id}/resolve")
     async def resolve_issue(issue_id: str, body: si.ResolveIssue, actor: dict = Depends(access)):
         doc = await scoped(issue_id, actor)
+        return await resolve(doc, body.version, actor, body.note)
+
+    async def resolve(doc, version, actor, note):
         if not doc.get("reported_at"):
             raise HTTPException(409, "Only a confirmed report can be marked resolved.")
         if doc.get("resolved_at"):
             await sync_resolved_escalation(escalations(), doc)
             return detail(doc, actor)
         fields = {"resolved_at": sd.iso(sd.now_utc()), "followup_at": None}
-        saved = await update(doc, body.version, fields, actor, "Issue resolved", body.note)
+        saved = await update(doc, version, fields, actor, "Issue resolved", note)
         await sync_resolved_escalation(escalations(), saved)
         return detail(saved, actor)
+
+    @router.post("/issues/{issue_id}/eskom-check")
+    async def check_eskom(issue_id: str, body: si.EskomCheck, actor: dict = Depends(access)):
+        if actor["leader"]:
+            raise denied()
+        doc = await scoped(issue_id, actor)
+        now = sd.now_utc()
+        reported = doc.get("reported_at")
+        if (doc["supply"] != "eskom" or doc.get("hazard") or doc.get("channel") != "whatsapp"
+                or not reported or now < sd.eligibility_time(datetime.fromisoformat(reported))):
+            raise HTTPException(422, "The Eskom restoration check is available 72 hours after the original WhatsApp report.")
+        if body.response == "restored":
+            return await resolve(doc, body.version, actor, "Councillor confirmed electricity was restored.")
+        if doc.get("resolved_at"):
+            raise HTTPException(409, "The issue has already been resolved.")
+        if doc.get("eskom_check_after") and now < datetime.fromisoformat(doc["eskom_check_after"]):
+            raise HTTPException(409, "The next restoration check is already scheduled.")
+        next_check = sd.iso(now + timedelta(hours=24))
+        fields = {"eskom_check_after": next_check, "followup_at": next_check}
+        return detail(await update(doc, body.version, fields, actor, "Restoration check scheduled"), actor)
 
     @router.get("/issues/{issue_id}/evidence")
     async def evidence(issue_id: str, actor: dict = Depends(access)):

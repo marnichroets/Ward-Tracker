@@ -187,9 +187,6 @@
         issues.filter(contexts.get(root), event.target.value);
         return;
       }
-      if (['service', 'supply', 'ward', 'municipality', 'reported_external'].includes(event.target.name) && event.target.form?.dataset.form === 'issue-draft-form') {
-        issues.change(contexts.get(root), event.target.form, event.target.name);
-      }
     });
   }
 

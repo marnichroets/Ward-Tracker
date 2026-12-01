@@ -61,12 +61,18 @@ const serviceHelpers = `
   };
   const click = async (action, value) => {
     const button = await waitFor(root + ' [data-sd="' + action + '"]' + (value ? '[data-value="' + value + '"]' : ''));
+    await pause();
     button.click();
     await pause();
   };
   const expect = async (selector, fragment) => {
-    const el = await waitFor(root + ' ' + selector);
-    if (!el.textContent.toLowerCase().includes(fragment.toLowerCase())) throw new Error('Expected ' + fragment + ' but saw ' + el.textContent);
+    let text;
+    for (let i = 0; i < 70; i++) {
+      text = document.querySelector(root + ' ' + selector)?.textContent;
+      if (text?.toLowerCase().includes(fragment.toLowerCase())) return;
+      await pause();
+    }
+    throw new Error('Expected ' + fragment + ' but saw ' + text);
   };
   const set = (form, name, value) => { form.elements[name].value = value; };
   const localDateTime = (hours) => new Date(Date.now() + hours * 3600000 + 7200000).toISOString().slice(0, 16);`;
@@ -84,75 +90,99 @@ const inventoryCoordinator = `const root = '#coordinatorInventoryMount';` + serv
   (await waitFor('#screenAdmin.active #coordTabReports')).click();
   document.getElementById('coordinatorInventoryOpen').click();`;
 
-function serviceReportingFlow(service, supply, hours, followUp = false) {
+function serviceReportingFlow(service, supply, hours, followUp = false, response = 'review') {
   return serviceCouncillor + `
     await click('issue-new');
-    const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    await expect('#sd-guide-question', 'Which service');
+    await click('issue-service', '${service}');
+    if ('${service}' === 'electricity') await expect('.sd-supplier-hint', 'electricity bill or prepaid receipt');
+    await click('issue-supply', '${supply}');
+    let form = await waitFor(root + ' [data-form="issue-draft-form"]');
     if (form.querySelector('input[type=file]')) throw new Error('Attachment input still available');
-    if (!form.elements.municipality.value) throw new Error('Missing roster municipality');
-    const change = (field, value) => {
-      set(form, field, value);
-      form.elements[field].dispatchEvent(new Event('change', {bubbles:true}));
-    };
+    if (!form.elements.municipality.value || !form.elements.ward.value) throw new Error('Missing roster location');
+    const area = 'Synthetic ${supply} ${response} ' + Date.now();
     set(form, 'description', 'Synthetic fault at the community hall');
-    set(form, 'area', 'Synthetic ${supply} ' + Date.now());
-    change('service', '${service}');
-    change('supply', '${supply}');
-    if (form.elements.description.value !== 'Synthetic fault at the community hall') throw new Error('Changing supply cleared the fault description');
-    if ('${supply}' === 'reticulation') {
-      if (form.elements.authority.value) throw new Error('Reticulation authority was assumed');
-      set(form, 'authority', 'Amathole District Municipality');
-    }
-    if ('${service}' === 'electricity') {
-      await expect('.sd-supplier-hint', 'electricity bill or prepaid receipt');
-      if (form.elements.supplier_confirmed || form.elements.hazard) throw new Error('Removed electricity controls are still present');
-    } else if (!form.querySelector('.sd-supplier-hint').hidden) {
-      throw new Error('Electricity guidance is visible for a water issue');
-    }
+    set(form, 'area', area);
+    await click('issue-back');
+    await click('issue-supply', '${supply}');
+    form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if (form.elements.area.value !== area || form.elements.description.value !== 'Synthetic fault at the community hall') throw new Error('Back cleared the issue details');
     if ('${supply}' === 'eskom' && !document.querySelector(root + ' a[href="https://wa.me/27860037566"]')) throw new Error('Missing approved Eskom link');
-    ${followUp ? `
-      form.requestSubmit();
+    form.requestSubmit();
+    await expect('#sd-guide-question', 'already reported');
+    if (${followUp} || '${supply}' === 'unknown') {
+      await click('issue-reported','no');
+      await expect('.sd-message','Issue recorded');
       await expect('.sd-badge','Not yet reported');
+      await click('issues');
+      const entry = [...document.querySelectorAll(root+' .sd-row')].find(row => row.textContent.includes(area));
+      if (!entry) throw new Error('Saved issue missing after reopening list');
+      entry.click();
+      await expect('.sd-description','Synthetic fault');
+      if ('${supply}' === 'unknown') return {area, reported:false, reopened:true};
       await click('issue-edit');
-    ` : ''}
-    const report = await waitFor(root + ' [data-form="issue-draft-form"]');
-    set(report, 'reported_external', 'yes');
-    report.elements.reported_external.dispatchEvent(new Event('change', {bubbles:true}));
-    set(report, 'reported', localDateTime(${hours}));
-    if ('${supply}' === 'eskom') set(report, 'reference', 'CHROME-' + Date.now());
-    else report.elements.no_reference.checked = true;
+      form = await waitFor(root + ' [data-form="issue-draft-form"]');
+      if (form.elements.area.value !== area) throw new Error('Saved issue details missing after reopening');
+      form.requestSubmit();
+      await expect('#sd-guide-question', 'already reported');
+    }
+    await click('issue-reported','yes');
+    let report = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if ('${supply}' === 'reticulation') set(report,'authority','Synthetic local water provider');
+    const reportedTime = localDateTime(${hours});
+    set(report, 'reported', reportedTime);
+    if ('${supply}' === 'eskom') {
+      set(report, 'reference', 'CHROME-' + Date.now());
+      if ('${response}' !== 'review') set(report, 'meter', '12345678901');
+    } else report.elements.no_reference.checked = true;
+    await click('issue-back');
+    await click('issue-reported','yes');
+    report = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if (report.elements.reported.value !== reportedTime) throw new Error('Back cleared the report details');
     report.requestSubmit();
     await waitFor(root + ' [data-form="issue-followup"]');
+    await expect('.sd-message','Issue recorded');
     await expect('.sd-badge','Unresolved');
-    if (document.querySelector(root + ' [data-form="issue-confirm"], ' + root + ' [data-sd*="copy"]')) throw new Error('Old workflow still visible');
-    const escalation = document.querySelector(root + ' [data-form="issue-escalate"]');
-    if ('${supply}' === 'eskom' && ${hours} < -72) {
-      if (!escalation) throw new Error('Eligible escalation missing');
-      set(escalation,'meter','12345678901');
-      if (escalation.querySelector('[type="checkbox"]')) throw new Error('Escalation asks for redundant confirmation');
-      escalation.requestSubmit();
-      for(let i=0; i<50 && !document.querySelector(root).textContent.includes('Awaiting Kevin’s review'); i++) await pause();
-      if (!document.querySelector(root).textContent.includes('Awaiting Kevin’s review')) throw new Error('Escalation not saved');
-      return {reported:true, escalation:'requested'};
+    if ('${supply}' === 'eskom' && ${hours} <= -72) {
+      await expect('.sd-restoration-check', area);
+      if ('${response}' === 'review') {
+        await click('issue-review');
+        const escalation = await waitFor(root + ' [data-form="issue-escalate"]');
+        set(escalation,'meter','12345678901');
+        escalation.requestSubmit();
+        await expect('.sd-message','Request recorded for Kevin');
+        await expect('.sd-restoration-check','Kevin already has this request');
+      } else if ('${response}' === 'none') {
+        await click('issues');
+        const entry = [...document.querySelectorAll(root+' .sd-row')].find(row => row.textContent.includes(area));
+        if (!entry?.textContent.includes('Check if power is back')) throw new Error('Restoration check missing from the list');
+        entry.click();
+        await expect('.sd-restoration-check', area);
+      } else {
+        await click('issue-check','${response}');
+        await expect('.sd-message','${response === 'later' ? 'Check again tomorrow' : 'Issue resolved'}');
+        if (document.querySelector(root + ' .sd-restoration-check')) throw new Error('Restoration check still visible');
+      }
+      return {area, reported:true, restoration:'${response}'};
     }
-    if (escalation) throw new Error('Ineligible escalation shown');
-    if ('${supply}' === 'eskom' && !document.querySelector(root).textContent.includes('Available from')) throw new Error('Threshold missing');
+    if (document.querySelector(root + ' .sd-restoration-check')) throw new Error('Ineligible restoration check shown');
+    if ('${supply}' === 'eskom') await expect('.sd-panel:nth-child(2)', 'Available from');
     if (${followUp}) {
       const follow = await waitFor(root + ' [data-form="issue-followup"]');
       follow.closest('details').open = true;
       set(follow,'note','Synthetic follow-up');
       set(follow,'next',localDateTime(24));
       follow.requestSubmit();
-      for(let i=0;i<50&&!document.querySelector(root+' .sd-history')?.textContent.includes('Follow-up scheduled');i++) await pause();
-      await expect('.sd-history','Follow-up scheduled');
+      await expect('.sd-message','Follow-up saved');
       const resolve = await waitFor(root + ' [data-form="issue-resolve"]');
       resolve.closest('details').open = true;
       set(resolve,'source','Authority confirmed restoration');
       resolve.requestSubmit();
-      for(let i=0;i<50&&document.querySelector(root+' .sd-badge')?.textContent!=='Resolved';i++) await pause();
+      await expect('.sd-message','Resolution saved');
       await expect('.sd-badge','Resolved');
     }
-    return {reported:true, escalation:'unavailable', followUpAndResolution:${followUp}};`;
+    return {area, reported:true, followUpAndResolution:${followUp}};
+  `;
 }
 
 // Each scenario: viewport, optional login, hash route, then optional
@@ -213,6 +243,11 @@ export const SCENARIOS = {
   'service-reticulation-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('water','reticulation',-1)},
   'service-municipal-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','municipal',-1)},
   'service-eskom-wait-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-71)},
+  'service-water-unknown-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('water','unknown',-1)},
+  'service-electricity-unknown-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','unknown',-1)},
+  'service-eskom-restored-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-73,false,'restored')},
+  'service-eskom-later-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-73,false,'later')},
+  'service-eskom-unanswered-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-73,false,'none')},
   'service-eskom-submit-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('electricity','eskom',-73)},
   'inventory-create-reload-phone': {vp:PHONE, login:adminLogin, hash:'#admin', waitFor:'#coordTabReports',
     actions: inventoryCoordinator + `
@@ -305,13 +340,22 @@ export const SCENARIOS = {
       if (document.querySelectorAll(root+' .sd-register-metrics dt').length !== 4 || document.querySelector(root+' [data-sd="eskom-register"]')) throw new Error('Expected one issue list and four metrics');
       const count = () => document.querySelectorAll(root+' .sd-row').length;
       const all = count();
-      for (const value of ['eskom','resolved','all']) {
+      const labels = ['Total issues', 'Unresolved', 'Resolved', 'Eskom unresolved 72+ hours'];
+      const metrics = Object.fromEntries([...document.querySelectorAll(root+' .sd-register-metrics div')]
+        .map(row => [row.querySelector('dt').textContent, Number(row.querySelector('dd').textContent)]));
+      for (const [i, value] of ['all','unresolved','resolved','eskom'].entries()) {
         const filter = await waitFor('#sd-issue-filter');
         filter.value = value;
         filter.dispatchEvent(new Event('change',{bubbles:true}));
-        if (document.activeElement.id !== 'sd-issue-filter' || !count() || (value === 'all' ? count() !== all : count() >= all)) throw new Error('Issue filter failed: '+value);
+        if (document.activeElement.id !== 'sd-issue-filter' || count() !== metrics[labels[i]]) throw new Error('Issue filter failed: '+value);
       }
-      return {issues:all, filters:true};` },
+      const names = [...document.querySelectorAll(root+' .sd-row')].map(row => row.textContent);
+      if (names.some(name => name.includes('Synthetic eskom restored'))) throw new Error('Resolved Eskom issue entered overdue filter');
+      const requested = new URL(location.href).searchParams.has('guided');
+      if (requested && !['review','later','none'].every(label => names.some(name => name.includes('Synthetic eskom '+label)))) {
+        throw new Error('Expected all corresponding unresolved Eskom issues');
+      }
+      return {issues:all, filters:true, metrics};` },
   'service-linked-detail-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       const row = [...document.querySelectorAll(root+' [data-sd="issue-detail"]')].find(node =>
@@ -402,17 +446,18 @@ export const SCENARIOS = {
   'service-assistant-phone': { vp: PHONE, hash: '', waitFor: '#whoName',
     actions: serviceCouncillor + `
       await click('issue-new');
-      const form = await waitFor(root + ' [data-form="issue-draft-form"]');
-      set(form,'service','electricity');
-      form.elements.service.dispatchEvent(new Event('change',{bubbles:true}));
-      set(form,'supply','municipal');
-      form.elements.supply.dispatchEvent(new Event('change',{bubbles:true}));
-      await expect('.sd-guidance','municipal electricity official');
-      await expect('.sd-supplier-hint','electricity bill or prepaid receipt');
-      if (form.elements.supplier_confirmed || form.elements.hazard) throw new Error('Removed electricity controls are still present');
-      if(!form.elements.authority.value.includes(form.elements.municipality.value))throw new Error('Municipal authority was not populated');
-      if(document.querySelector(root+' [data-sd*="copy"]'))throw new Error('Copy action still present');
-      return {simpleForm:true, municipalityPrefilled:true};` },
+      await expect('#sd-guide-question','Which service');
+      return {guidedServiceChoice:true};` },
+  'service-guided-details-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceCouncillor + `
+    await click('issue-new');
+    await click('issue-service','electricity');
+    await click('issue-supply','municipal');
+    const form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if (!form.elements.municipality.value || !form.elements.ward.value) throw new Error('Missing roster location');
+    await expect('.sd-guidance','municipal electricity official');
+    set(form,'area','Synthetic community hall');
+    set(form,'description','Power is off at the hall');
+    return {guidedLocation:true, rosterLocation:true};`},
   'leader-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-laptop': { vp: LAPTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
   'leader-phone': { vp: PHONE, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi' },
@@ -623,6 +668,50 @@ export const SCENARIOS = {
 
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+function pinAndExport(role, pin, ready, buttons) {
+  return {
+    hash: role === 'leader' ? '#leader' : '#admin',
+    waitFor:'#screenPin.active #pinInput',
+    actions: `
+      const root = '#pinStatus';
+      ${serviceHelpers}
+      const input = document.getElementById('pinInput');
+      input.value = '0000';
+      document.getElementById('pinSubmit').click();
+      await waitFor('#pinStatus.err');
+      input.value = '${pin}';
+      document.getElementById('pinSubmit').click();
+      await waitFor('${ready}');
+      document.getElementById('${role === 'leader' ? 'leaderNavReports' : 'coordTabReports'}').click();
+      const files = [];
+      const createUrl = URL.createObjectURL;
+      URL.createObjectURL = blob => {
+        files.push(blob);
+        return createUrl.call(URL, blob);
+      };
+      for (const [id, signature] of ${JSON.stringify(buttons)}) {
+        document.getElementById(id).click();
+        const count = files.length;
+        for (let i=0; i<100 && files.length === count; i++) await pause();
+        if (files.length === count || !(await files.at(-1).slice(0,4).text()).startsWith(signature)) {
+          throw new Error('Invalid or missing export: '+id);
+        }
+      }
+      return {pinAccess:true, rejectedWrongPin:true, exports:files.length};`,
+  };
+}
+for (const [role, pin, ready, buttons] of [
+  ['leader','2222','#screenLeadership.active #leaderKpis .leader-kpi', [['reportWeeklyExcelBtn','PK'],['reportWeeklyPdfBtn','%PDF']]],
+  ['coordinator','1111','#screenAdmin.active #coordinatorActivitySummary', [['exportXlsxBtn','PK']]],
+]) {
+  const scenario = pinAndExport(role, pin, ready, buttons);
+  SCENARIOS[role+'-pin-exports-desktop'] = {...scenario, vp:DESKTOP};
+  SCENARIOS[role+'-pin-exports-phone'] = {...scenario, vp:PHONE};
+}
+
+SCENARIOS['service-guided-details-desktop'] = {...SCENARIOS['service-guided-details-phone'], vp:DESKTOP};
+SCENARIOS['service-guided-dashboard-desktop'] = {...SCENARIOS['service-dashboard-desktop'], path:'/?guided'};
+SCENARIOS['service-guided-dashboard-phone'] = {...SCENARIOS['service-guided-dashboard-desktop'], vp:PHONE};
 SCENARIOS['service-assistant-desktop'] = {...SCENARIOS['service-assistant-phone'], vp:DESKTOP};
 SCENARIOS['pho-demo-phone'] = {...SCENARIOS['pho-demo-desktop'], vp:PHONE};
 

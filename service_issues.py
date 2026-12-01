@@ -37,22 +37,32 @@ class IssueFields(StrictModel):
     supplier_confirmed: bool = False
 
 
-class CreateIssue(IssueFields):
-    request_id: UUID
-
-
-class EditIssue(IssueFields):
-    version: Version
-
-
-class ConfirmReport(StrictModel):
-    version: Version
+class ReportFields(StrictModel):
     reported_at: AwareDatetime
     channel: Literal["whatsapp", "phone", "email", "in_person", "portal", "other"]
     official: Short = ""
     reference: Short = ""
     no_reference: bool = False
     meter: Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")] = ""
+
+
+class CreateIssue(IssueFields):
+    request_id: UUID
+    report: ReportFields | None = None
+
+
+class EditIssue(IssueFields):
+    version: Version
+    report: ReportFields | None = None
+
+
+class ConfirmReport(ReportFields):
+    version: Version
+
+
+class EskomCheck(StrictModel):
+    version: Version
+    response: Literal["restored", "later"]
 
 
 class VerifyReport(StrictModel):

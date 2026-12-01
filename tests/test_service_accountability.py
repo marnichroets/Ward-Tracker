@@ -4,6 +4,7 @@ import io
 from datetime import date, timedelta
 from uuid import uuid4
 
+import pytest
 from bson import ObjectId
 from openpyxl import load_workbook
 from pypdf import PdfReader
@@ -339,3 +340,90 @@ def test_only_kevin_whatsapp_contact_is_published(app):
     assert channels["Eskom"]["url"] == "https://wa.me/27860037566"
     assert channels["Eskom"]["whatsapp"] == "+27860037566"
     assert "telephone" not in channels["Eskom"]
+
+
+def test_guided_report_is_atomic_and_retries_reuse_the_issue(app):
+    client, people, store = app
+    own = sign_in(client, people[0])
+    request_id = uuid4()
+    report = confirmation({"version": 1})
+    report.pop("version")
+    payload = {**issue_input(), "request_id": str(request_id), "report": {**report, "no_reference": False}}
+    assert client.post(BASE + "/issues", headers=own, json=payload).status_code == 422
+    assert not store[si.COLLECTION].docs
+    first = make_issue(client, own, request_id, report=report)
+    retry = make_issue(client, own, request_id, report=report)
+    assert first["id"] == retry["id"]
+    assert first["reported_at"] == sd.iso(NOW - timedelta(hours=1))
+    assert len(store[si.COLLECTION].docs) == 1
+
+    draft = make_issue(client, own, area="Draft area")
+    url = f"{BASE}/issues/{draft['id']}"
+    edit = {**issue_input(area="Updated area"), "version": draft["version"], "report": report}
+    bad = client.put(url, headers=own, json={**edit, "report": {**report, "reported_at": sd.iso(NOW + timedelta(hours=1))}})
+    assert bad.status_code == 422
+    assert client.get(url, headers=own).json()["area"] == "Draft area"
+    saved = client.put(url, headers=own, json=edit)
+    assert saved.status_code == 200
+    assert saved.json()["area"] == "Updated area"
+    assert client.put(url, headers=own, json=edit).json()["version"] == saved.json()["version"]
+
+
+def test_eskom_restoration_check_boundary_and_permissions(app, monkeypatch):
+    client, people, _ = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    draft = make_issue(client, own, service="electricity", supply="eskom")
+    url = f"{BASE}/issues/{draft['id']}"
+    reported = client.post(url + "/confirm", headers=own, json=confirmation(
+        draft, channel="whatsapp", reported_at=sd.iso(NOW - timedelta(hours=71)),
+        reference="GUIDED-71", no_reference=False, meter=METER,
+    )).json()
+    body = {"version": reported["version"], "response": "later"}
+    assert client.post(url + "/eskom-check", headers=own, json=body).status_code == 422
+    assert client.post(url + "/escalate", headers=own, json={}).status_code == 422
+    monkeypatch.setattr(sd, "now_utc", lambda: NOW + timedelta(hours=1))
+    assert client.post(url + "/eskom-check", headers=other, json=body).status_code == 404
+    assert client.post(url + "/eskom-check", headers=kevin, json=body).status_code == 403
+    snooze = client.post(url + "/eskom-check", headers=own, json=body)
+    assert snooze.status_code == 200
+    assert snooze.json()["eskom_check_after"] == sd.iso(NOW + timedelta(hours=25))
+    assert client.post(url + "/eskom-check", headers=own, json=body).status_code == 409
+    leader_row = client.get(BASE + "/issues", headers=kevin).json()["issues"][0]
+    assert leader_row["reported_at"] == reported["reported_at"]
+    assert leader_row["resolved_at"] is None
+    assert not client.get(BASE + "/escalations", headers=kevin).json()["requests"]
+
+    monkeypatch.setattr(sd, "now_utc", lambda: NOW + timedelta(hours=2))
+    requested = client.post(url + "/escalate", headers=own, json={})
+    assert requested.status_code == 201
+    assert client.post(url + "/escalate", headers=own, json={}).json() == requested.json()
+    response = client.post(url + "/eskom-check", headers=own, json={
+        "version": snooze.json()["version"], "response": "restored",
+    })
+    assert response.status_code == 200
+    assert response.json()["resolved_at"] == sd.iso(NOW + timedelta(hours=2))
+    assert client.get(url, headers=kevin).json()["escalation"]["status"] == "resolved"
+
+
+@pytest.mark.parametrize(("service", "supply", "authority", "channel"), [
+    ("water", "bulk", "", "phone"),
+    ("water", "reticulation", "Synthetic water authority", "phone"),
+    ("electricity", "municipal", "", "phone"),
+    ("electricity", "eskom", "", "whatsapp"),
+])
+@pytest.mark.parametrize("reported", [False, True])
+def test_guided_issue_all_known_supplies(app, service, supply, authority, channel, reported):
+    client, people, _ = app
+    owner = sign_in(client, people[0])
+    other = sign_in(client, people[1])
+    kevin = leader(client)
+    report = {"reported_at": sd.iso(NOW - timedelta(hours=1)), "channel": channel, "no_reference": True}
+    row = make_issue(client, owner, service=service, supply=supply, authority=authority,
+                     report=report if reported else None)
+    url = f"{BASE}/issues/{row['id']}"
+    assert client.get(url, headers=other).status_code == 404
+    assert client.get(url, headers=owner).json()["supply"] == supply
+    listing = client.get(BASE + "/issues", headers=kevin).json()
+    assert listing["issues"][0]["id"] == row["id"]
+    assert listing["summary"]["reported"] == int(reported)
+    assert listing["summary"]["drafts"] == int(not reported)

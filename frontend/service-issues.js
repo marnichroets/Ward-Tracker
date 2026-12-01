@@ -3,8 +3,8 @@
 window.createServiceIssues = function ({escape, action, draw, stamp, json, notify, login, statusForm}) {
   const prefix = '/issues';
   const supplies = {
-    water: {unknown:'Not sure', bulk:'Bulk supply', reticulation:'Local pipes / reticulation'},
-    electricity: {unknown:'Not sure', municipal:'Municipal electricity', eskom:'Eskom'},
+    water: {bulk:'Bulk water supply', reticulation:'Local water pipes', unknown:'Not sure'},
+    electricity: {municipal:'Municipal electricity', eskom:'Eskom', unknown:'Not sure'},
   };
   const channels = {whatsapp:'WhatsApp', phone:'Phone', email:'Email', in_person:'In person', portal:'Reporting portal', other:'Other'};
   const dateInput = value => new Date(new Date(value).getTime() + 7200000).toISOString().slice(0, 16);
@@ -13,7 +13,9 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     `<option value="${escape(key)}" ${key === value ? 'selected' : ''}>${escape(label)}</option>`).join('');
   const kind = row => row.service === 'water' ? 'Water' : 'Electricity';
   const hoursSince = (row, now = Date.now()) => row.reported_at ? (now - Date.parse(row.reported_at)) / 3600000 : null;
-  const overdue = (row, now) => (row.supply === 'eskom' || row.legacy) && !row.resolved_at && !row.hazard && hoursSince(row, now) >= 72;
+  const overdue = (row, now) => (row.supply === 'eskom' || row.legacy) && !row.resolved_at && hoursSince(row, now) >= 72;
+  const checkDue = (row, now = Date.now()) => overdue(row, now) && !row.hazard && row.channel === 'whatsapp' &&
+    (!row.eskom_check_after || Date.parse(row.eskom_check_after) <= now);
   const elapsed = (row) => {
     const hours = hoursSince(row, row.resolved_at ? Date.parse(row.resolved_at) : Date.now());
     if (hours === null) return '';
@@ -28,10 +30,10 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       bulk:'Report bulk water supply faults to Amathole District Municipality.',
       reticulation:'Confirm who manages the local pipes. Report directly to that water authority.',
       municipal:'Report directly to the municipal electricity official.',
-      eskom:'Report via Eskom WhatsApp. If still unresolved after 72 hours, request Kevin’s review.',
+      eskom:'Report directly via Eskom WhatsApp. After 72 hours, check whether electricity is back on.',
     };
     const link = supply === 'eskom' ? '<a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Eskom WhatsApp · 0860 037 566</a>' : '';
-    const instruction = advice[supply] || (service === 'water' ? 'Check whether the fault affects bulk supply or local pipes.' : '');
+    const instruction = advice[supply] || (service === 'water' ? 'Ask your municipality who handles the water fault.' : 'Check the electricity bill or prepaid receipt, or ask the municipality who supplies the area.');
     return instruction ? `<aside class="sd-guidance"><p>${instruction}</p>${link}</aside>` : '';
   }
 
@@ -39,100 +41,82 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     return String(form.elements[field]?.value || '').trim();
   }
 
-  function change(ctx, form, field) {
-    const e = form.elements;
-    if (field === 'service') e.supply.innerHTML = options(supplies[e.service.value], 'unknown');
-    if (field === 'service' || field === 'supply') {
-      e.authority.value = '';
+  function authorityFor(d) {
+    const municipality = ['Amahlathi', 'Raymond Mhlaba'].find(name => name.toLowerCase() === d.municipality.trim().toLowerCase());
+    return {bulk:'Amathole District Municipality', eskom:'Eskom',
+      municipal:municipality ? `${municipality} Local Municipality` : ''}[d.supply] || '';
+  }
+
+  function remember(d, form) {
+    for (const field of form.elements) {
+      if (field.name) d[field.name] = field.type === 'checkbox' ? field.checked : field.value;
     }
-    const supply = e.supply.value;
-    const municipal = ['Amahlathi', 'Raymond Mhlaba'].find(name => name.toLowerCase() === e.municipality.value.trim().toLowerCase());
-    const authority = supply === 'bulk' ? 'Amathole District Municipality' : supply === 'eskom' ? 'Eskom' :
-      supply === 'municipal' && municipal ? `${municipal} Local Municipality` : '';
-    e.authority.readOnly = Boolean(authority);
-    if (authority) e.authority.value = authority;
-    else if (field === 'municipality' && supply === 'municipal') e.authority.value = '';
-    const reported = e.reported_external.value === 'yes';
-    const whatsapp = supply === 'eskom';
-    form.querySelector('.sd-authority-field').hidden = Boolean(authority) || supply === 'unknown';
-    const electricity = e.service.value === 'electricity';
-    form.querySelector('.sd-supplier-hint').hidden = !electricity;
-    if (electricity) e.supply.setAttribute('aria-describedby', 'sd-supplier-hint');
-    else e.supply.removeAttribute('aria-describedby');
-    form.querySelector('.sd-report-fields').hidden = !reported;
-    form.querySelector('.sd-meter-field').hidden = supply !== 'eskom';
-    form.querySelector('.sd-routing-live').innerHTML = guidance(e.service.value, supply);
-    form.querySelector('.sd-record-location summary').textContent =
-      [e.ward.value.trim(), e.municipality.value.trim()].filter(Boolean).join(' · ') || 'Ward and municipality';
-    e.reported.required = reported;
-    e.channel.value = whatsapp ? 'whatsapp' : (e.channel.value || 'phone');
-    e.channel.disabled = whatsapp;
-    form.querySelector('.sd-fixed-channel').hidden = !whatsapp;
-    form.querySelector('.sd-channel-field').hidden = whatsapp;
   }
 
   function draftForm(ctx) {
     const d = ctx.issueDraft;
-    const input = (key, label, max, required = false) => `<div class="field"><label for="sd-${key}">${label}</label><input id="sd-${key}" name="${key}" maxlength="${max}" value="${escape(d[key])}" ${required ? 'required' : ''}></div>`;
-    draw(ctx, d.id ? 'Update issue' : 'Record an issue', 'Contact the responsible authority directly. Ward Tracker keeps your record.',
-      `<form class="sd-record-form sd-panel" data-form="issue-draft-form">
-        <div class="field"><label for="sd-description">What is wrong?</label><textarea id="sd-description" name="description" rows="2" maxlength="1200" required>${escape(d.description)}</textarea></div>
+    const choice = (name, label, value) => action(name, label, 'outline', `data-value="${escape(value)}"`);
+    const choices = (name, items) => `<div class="sd-guide-choices">${Object.entries(items)
+      .map(([value, label]) => choice(name, label, value)).join('')}</div>`;
+    const input = (key, label, max, required = false) => `<div class="field"><label for="sd-${key}">${label}</label>
+      <input id="sd-${key}" name="${key}" maxlength="${max}" value="${escape(d[key])}" ${required ? 'required' : ''}></div>`;
+    const form = content => `<form data-form="issue-draft-form">${content}</form>`;
+    const submit = label => `<button class="btn primary" type="submit">${label}</button>`;
+    const steps = [
+      () => ['Which service is affected?', choices('issue-service', {water:'Water', electricity:'Electricity'})],
+      () => [d.service === 'water' ? 'What kind of water fault is it?' : 'Who supplies the electricity?',
+        `${d.service === 'electricity' ? '<p class="sd-supplier-hint">Check the electricity bill or prepaid receipt.</p>' : ''}
+        ${choices('issue-supply', supplies[d.service])}`],
+      () => ['Where is the problem?', form(`${guidance(d.service, d.supply)}
         ${input('area', 'Affected area', 160, true)}
-        <details class="sd-record-location" ${d.ward && d.municipality ? '' : 'open'}><summary>Ward and municipality</summary>
+        <div class="field"><label for="sd-description">Briefly describe the problem</label><textarea id="sd-description"
+          name="description" rows="2" maxlength="1200" required>${escape(d.description)}</textarea></div>
+        <details class="sd-record-location" ${d.ward && d.municipality ? '' : 'open'}>
+          <summary>${escape([d.ward, d.municipality].filter(Boolean).join(' · ') || 'Ward and municipality')}</summary>
           <div class="sd-record-fields">${input('ward', 'Ward', 160)}${input('municipality', 'Municipality', 160)}</div>
-        </details>
-        <div class="sd-record-fields">
-          <div class="field"><label for="sd-service">Service</label><select name="service" id="sd-service">${options({water:'Water', electricity:'Electricity'}, d.service)}</select></div>
-          <div class="field"><label for="sd-supply">Supply</label><select name="supply" id="sd-supply">${options(supplies[d.service], d.supply)}</select>
-          <small class="sd-supplier-hint" id="sd-supplier-hint" hidden>Check the electricity bill or prepaid receipt. Choose Not sure if the supplier is unclear.</small></div>
-        </div>
-        <div class="sd-authority-field" hidden>${input('authority', 'Confirmed responsible authority', 160)}</div>
-        <div class="sd-routing-live"></div>
-        <div class="field"><label for="sd-reported-external">Reported to the authority?</label><select name="reported_external" id="sd-reported-external">${options({no:'Not yet', yes:'Yes'}, d.reported_external || 'no')}</select></div>
-        <div class="sd-report-fields" hidden>
-          <div class="sd-record-fields"><div class="field"><label for="sd-reported">Date and time reported (SAST)</label><input id="sd-reported" name="reported" type="datetime-local" value="${escape(d.reported || dateInput(Date.now()))}" max="${dateInput(Date.now())}"></div>
-          <div class="field sd-channel-field"><label for="sd-channel">Reporting channel</label><select id="sd-channel" name="channel">${options(channels, d.channel || 'phone')}</select></div>
-          <p class="sd-fixed-channel" hidden>Reporting channel · Eskom WhatsApp</p></div>
-          <div class="sd-record-fields">${input('official', 'Official contacted (optional)', 160)}${input('reference', 'Reference number', 160)}</div>
-          <label class="sd-check"><input name="no_reference" type="checkbox" ${d.no_reference ? 'checked' : ''}> No reference received</label>
-          <div class="sd-meter-field" hidden>${input('meter', 'Customer meter number (if known)', 120)}</div>
-        </div>
-        <button class="btn primary">Save issue</button>
-      </form>`, action('issue-cancel', '← All issues', 'link'));
-    const form = ctx.root.querySelector('[data-form="issue-draft-form"]');
-    if (form) change(ctx, form);
+        </details>${submit('Continue')}`)],
+      () => ['Have you already reported it?', `<p>Ward Tracker keeps your record. Contact the responsible authority directly to report the fault.</p>
+        ${choices('issue-reported', {yes:'Yes, I reported it', no:'No, save issue'})}`],
+      () => ['How did you report it?', form(`
+        ${d.supply === 'unknown' ? '<p>Confirm the supply type before adding reporting details. You can go back and save the issue now.</p>' : `
+        ${authorityFor(d) ? `<p>Reported to <strong>${escape(authorityFor(d))}</strong></p>` : input('authority', 'Authority you contacted', 160, true)}
+        <div class="field"><label for="sd-reported">Date and time reported (SAST)</label>
+          <input id="sd-reported" name="reported" type="datetime-local" value="${escape(d.reported)}" max="${dateInput(Date.now())}" required></div>
+        ${d.supply === 'eskom' ? '<p>Reporting channel · Eskom WhatsApp</p>' :
+          `<div class="field"><label for="sd-channel">Reporting channel</label><select id="sd-channel" name="channel">${options(channels, d.channel || 'phone')}</select></div>`}
+        ${input('reference', 'Reference number', 160)}
+        <label class="sd-check"><input name="no_reference" type="checkbox" ${d.no_reference ? 'checked' : ''}> No reference received</label>
+        ${d.supply === 'eskom' ? input('meter', 'Meter number (if known)', 120) : input('official', 'Official contacted (optional)', 160)}
+        ${submit('Save issue')}`}`)],
+    ];
+    const [question, body] = steps[d.step]();
+    draw(ctx, d.id ? 'Update issue' : 'Record an issue', '',
+      `<section class="sd-panel sd-record-form"><h2 id="sd-guide-question" tabindex="-1">${question}</h2>${body}
+      ${d.step ? action('issue-back', 'Back', 'link') : ''}</section>`, action('issue-cancel', '← All issues', 'link'));
+    ctx.root.querySelector('#sd-guide-question')?.focus();
   }
 
-  async function saveDraft(ctx, form) {
+  async function saveDraft(ctx, reported = false) {
     const d = ctx.issueDraft;
-    const e = form.elements;
-    const fields = Object.fromEntries(['service','supply','area','description','ward','municipality','authority'].map(key => [key, formValue(form, key)]));
+    const fields = Object.fromEntries(['service','supply','area','description','ward','municipality']
+      .map(key => [key, String(d[key] || '').trim()]));
+    fields.authority = authorityFor(d) || (d.authority || '').trim();
     if (d.hazard && fields.service === 'electricity') fields.hazard = true;
-    // Choosing a named supplier after the bill guidance is the confirmation.
     fields.supplier_confirmed = fields.service === 'electricity' && ['municipal', 'eskom'].includes(fields.supply);
-    const reference = formValue(form, 'reference');
-    const reported = e.reported_external.value === 'yes';
-    if (reported && (fields.supply === 'unknown' || !fields.authority)) throw new Error('Confirm the responsible authority before recording external reporting.');
-    if (reported && Boolean(reference) === e.no_reference.checked) throw new Error('Enter a reference number or select No reference received.');
+    if (reported) {
+      const reference = (d.reference || '').trim();
+      if (Boolean(reference) === Boolean(d.no_reference)) throw new Error('Enter a reference number or select No reference received.');
+      fields.report = {
+        reported_at:dateValue(d.reported), channel:fields.supply === 'eskom' ? 'whatsapp' : d.channel || 'phone',
+        official:d.official || '', reference, no_reference:Boolean(d.no_reference),
+        meter:fields.supply === 'eskom' ? d.meter || '' : '',
+      };
+    }
     const row = d.id
       ? await json(ctx, issuePath(d.id), 'PUT', {...fields, version:d.version})
       : await json(ctx, prefix, 'POST', {...fields, request_id:d.request_id});
-    Object.assign(d, row);
-    try {
-      if (reported) {
-        await json(ctx, `${issuePath(d.id)}/confirm`, 'POST', {
-          version:d.version, reported_at:dateValue(e.reported.value), channel:e.channel.value,
-          official:formValue(form, 'official'), reference, no_reference:e.no_reference.checked,
-          meter:fields.supply === 'eskom' ? formValue(form, 'meter') : '',
-        });
-      }
-    } catch (error) {
-      if (error.status === 401) throw error;
-      const message = error.message || 'Try again.';
-      throw new Error(`The issue was saved. Reporting details could not be saved. ${message}`);
-    }
+    await getIssue(ctx, row.id, 'Issue recorded');
     ctx.issueDraft = null;
-    return getIssue(ctx, d.id, 'Issue saved.');
   }
 
   async function list(ctx) {
@@ -152,6 +136,9 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       })));
       const priority = row => row.resolved_at ? 0 : row.escalation?.status === 'new' ? 3 : overdue(row) ? 2 : 1;
       rows.sort((a,b) => priority(b)-priority(a) || Date.parse(b.created_at)-Date.parse(a.created_at));
+    } else {
+      const now = Date.now();
+      rows = [...rows].sort((a,b) => Number(checkDue(b, now)) - Number(checkDue(a, now)));
     }
     ctx.issueRows = rows;
     renderList(ctx);
@@ -168,11 +155,12 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       ['Total issues', all.length], ['Unresolved', all.filter(row => !row.resolved_at).length],
       ['Resolved', all.filter(row => row.resolved_at).length], ['Eskom unresolved 72+ hours', all.filter(row => overdue(row)).length],
     ] : [];
-    const state = row => row.resolved_at ? 'Resolved' : row.escalation?.status === 'new' ? 'Escalation requested' :
+    const state = row => !ctx.leader && checkDue(row) ? 'Check if power is back' : row.resolved_at ? 'Resolved' : row.escalation?.status === 'new' ? 'Escalation requested' :
       row.escalation?.status === 'actioned' ? 'Actioned · unresolved' : ctx.leader && overdue(row) ? 'Eskom · 72+ hours' :
       row.reported_at ? 'Unresolved' : 'Not yet reported';
     draw(ctx, 'Service Delivery', ctx.leader ? '' : 'Keep a record of faults and follow-ups.',
       `${metrics.length ? `<dl class="sd-kpis sd-register-metrics">${metrics.map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>` : ''}
+      ${!ctx.leader && rows.some(row => checkDue(row)) ? '<p class="sd-guidance">Open an Eskom issue marked “Check if power is back” to record an update.</p>' : ''}
       <section class="sd-panel sd-case-list"><h2>${ctx.leader ? 'All issues' : 'Recorded issues'}</h2>
       ${ctx.leader ? `<div class="field"><label for="sd-issue-filter">Show issues</label><select id="sd-issue-filter">${options(filters, filter)}</select></div>
       <p role="status">${rows.length} ${rows.length === 1 ? 'issue' : 'issues'}</p>` : ''}
@@ -195,10 +183,22 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         <button class="btn outline">Save resolution</button></form></details></section>`;
   }
 
-  function escalation(row) {
+  function restorationCheck(row) {
+    if (!checkDue(row)) return '';
+    return `<section class="sd-panel sd-restoration-check">
+      <h2>Is the electricity back on?</h2><p>${escape(row.area)}</p>
+      <div class="sd-guide-choices">
+        ${action('issue-check', 'Yes — Mark resolved', 'primary', 'data-value="restored"')}
+        ${!row.escalation ? action('issue-review', 'No — Request Kevin’s review') : '<p>Kevin already has this request.</p>'}
+        ${action('issue-check', 'Not sure — Check again later', 'outline', 'data-value="later"')}
+      </div></section>`;
+  }
+
+  function escalation(row, showReview) {
     if (row.supply !== 'eskom' || row.hazard || !row.reported_at || row.resolved_at || row.channel !== 'whatsapp') return '';
     if (row.escalation) return `<section class="sd-panel"><h2>Eskom escalation</h2><p>${row.escalation.status === 'actioned' ? 'Actioned by Kevin.' : row.escalation.status === 'resolved' ? 'Escalation closed.' : 'Awaiting Kevin’s review.'}</p></section>`;
     const eligible = Date.parse(row.reported_at) + 72 * 3600000;
+    if (Date.now() >= eligible && !showReview) return '';
     return `<section class="sd-panel"><h2>Eskom escalation</h2>
       ${Date.now() < eligible ? `<p>Available from ${escape(stamp(eligible))} if still unresolved.</p>` :
         `<form data-form="issue-escalate">
@@ -219,13 +219,14 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       ['Next follow-up', !row.resolved_at && stamp(row.followup_at)], ['Resolved', stamp(row.resolved_at)],
     ];
     draw(ctx, escape(row.area), kind(row),
-      `<div class="sd-detail-grid"><div class="sd-stack"><section class="sd-panel">
+      `${!ctx.leader ? restorationCheck(row) : ''}
+      <div class="sd-detail-grid"><div class="sd-stack"><section class="sd-panel">
         <div class="sd-case-heading"><h2>Issue details</h2><span class="sd-badge">${badge}</span></div>
         ${row.description ? `<p class="sd-description">${escape(row.description)}</p>` : ''}
         <dl class="sd-details">${facts.filter(([,value]) => value).map(([label,value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
         ${!ctx.leader && !row.reported_at ? action('issue-edit','Update issue','outline') : ''}
       </section>
-      ${!ctx.leader ? escalation(row) : ''}
+      ${!ctx.leader ? escalation(row, ctx.showIssueReview) : ''}
       ${ctx.leader && ctx.detail ? `<section class="sd-panel"><h2>Eskom escalation</h2>${statusForm(ctx.detail)}
       ${ctx.detail.actioned_at ? `<p>Action recorded ${escape(stamp(ctx.detail.actioned_at))}</p>` : ''}</section>` : ''}
       </div><div class="sd-stack">
@@ -241,6 +242,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   }
 
   async function getIssue(ctx, id, notice) {
+    ctx.showIssueReview = false;
     ctx.issue = await json(ctx, issuePath(id));
     ctx.detail = ctx.leader && ctx.issue.escalation
       ? await json(ctx, '/escalations/' + encodeURIComponent(ctx.issue.escalation.id)) : null;
@@ -249,7 +251,12 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
 
   async function formAction(ctx, form) {
     const name = form.dataset.form;
-    if (name === 'issue-draft-form') return saveDraft(ctx, form);
+    if (name === 'issue-draft-form') {
+      remember(ctx.issueDraft, form);
+      if (ctx.issueDraft.step === 4) return saveDraft(ctx, true);
+      ctx.issueDraft.step = 3;
+      return draftForm(ctx);
+    }
     const {id, version} = ctx.issue;
     const value = field => formValue(form, field);
     const actions = {
@@ -263,7 +270,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     return getIssue(ctx, id, notice);
   }
 
-  return {open:list, list, getIssue, formAction, change, filter(ctx, value) {
+  return {open:list, list, getIssue, formAction, filter(ctx, value) {
     ctx.issueFilter = value;
     renderList(ctx, true);
   }, async click(ctx, button) {
@@ -271,18 +278,58 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     switch (sd) {
       case 'issues': return list(ctx);
       case 'issue-new':
-        ctx.issueDraft = {service:'water', supply:'unknown', municipality:personArea.municipality || '',
+        ctx.issueDraft = {step:0, municipality:personArea.municipality || '',
           ward:personArea.ward || '', request_id:crypto.randomUUID()};
         return draftForm(ctx);
       case 'issue-edit':
-        ctx.issueDraft = {...ctx.issue};
+        ctx.issueDraft = {...ctx.issue, step:2};
         return draftForm(ctx);
+      case 'issue-service':
+        if (ctx.issueDraft.service !== value) {
+          ctx.issueDraft.service = value;
+          ctx.issueDraft.supply = '';
+        }
+        ctx.issueDraft.step = 1;
+        return draftForm(ctx);
+      case 'issue-supply':
+        if (ctx.issueDraft.supply !== value) {
+          ctx.issueDraft.supply = value;
+          for (const field of ['authority','channel','official','reference','no_reference','meter']) delete ctx.issueDraft[field];
+        }
+        ctx.issueDraft.step = 2;
+        return draftForm(ctx);
+      case 'issue-reported':
+        if (value === 'no') return saveDraft(ctx);
+        ctx.issueDraft.step = 4;
+        return draftForm(ctx);
+      case 'issue-back': {
+        const form = ctx.root.querySelector('[data-form="issue-draft-form"]');
+        if (form) remember(ctx.issueDraft, form);
+        ctx.issueDraft.step -= 1;
+        return draftForm(ctx);
+      }
       case 'issue-cancel': {
         const form = ctx.root.querySelector('[data-form="issue-draft-form"]');
-        if (form && (formValue(form,'description') || formValue(form,'area')) && !confirm('Leave this form without saving?')) return;
+        if ((ctx.issueDraft.area || ctx.issueDraft.description || (form && (formValue(form,'description') || formValue(form,'area')))) && !confirm('Leave this form without saving?')) return;
         return list(ctx);
       }
       case 'issue-detail': return getIssue(ctx, value);
+      case 'issue-check': {
+        const {id, version} = ctx.issue;
+        await json(ctx, `${issuePath(id)}/eskom-check`, 'POST', {version, response:value});
+        return getIssue(ctx, id, value === 'restored' ? 'Issue resolved.' : 'Check again tomorrow.');
+      }
+      case 'issue-review': {
+        const row = ctx.issue;
+        if (['reference','meter','ward','municipality'].every(name => row[name] || row[`has_${name}`])) {
+          await json(ctx, `${issuePath(row.id)}/escalate`, 'POST', {});
+          return getIssue(ctx, row.id, 'Request recorded for Kevin.');
+        }
+        ctx.showIssueReview = true;
+        issueDetail(ctx);
+        ctx.root.querySelector('[data-form="issue-escalate"] input')?.focus();
+        return;
+      }
     }
   }};
 };

@@ -330,3 +330,8 @@
 .pho-live-footer{font-size:11px;color:var(--ink-3);line-height:1.5;margin:8px 0}.pho-live-footer time{font-variant-numeric:tabular-nums}
 @media(max-width:760px){.pho-live-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.pho-live-grid{grid-template-columns:1fr}.pho-live-toolbar{align-items:stretch;flex-direction:column}.pho-live-controls{display:grid;grid-template-columns:minmax(0,1fr) auto}.pho-live-controls label{grid-column:1/-1}.pho-live-controls select{width:100%}}
 @media(max-width:520px){#screenProvincialDashboard{padding:12px 0 28px}.pho-live-appbar{padding:4px 0 12px}.pho-live-appbar h1{font-size:23px}.pho-live-appbar .btn{padding:8px 10px;font-size:12px}.pho-live-metric{padding:12px}.pho-live-metric>strong{font-size:25px}.pho-live-municipalities{grid-template-columns:1fr}.pho-live-counts{grid-template-columns:1fr}.pho-live-trend-row{grid-template-columns:minmax(95px,1fr) minmax(60px,1.2fr) 32px;gap:7px}.pho-live-trend-row>small{grid-column:2/-1;text-align:left;margin-top:-3px}.pho-live-login-card{margin-inline:4px}}
+
+.sd-guide-choices{display:grid;gap:10px;margin:16px 0}
+.sd-guide-choices .btn,.sd-record-form form>.btn{min-height:52px;font-size:17px}
+.sd-record-form form>.btn{margin-top:14px}
+.sd-record-form h2:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
