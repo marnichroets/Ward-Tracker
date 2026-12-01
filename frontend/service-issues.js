@@ -77,8 +77,9 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         </details>${submit('Continue')}`)],
       () => ['Have you already reported it?', `<p>Ward Tracker keeps your record. Contact the responsible authority directly to report the fault.</p>
         ${choices('issue-reported', {yes:'Yes, I reported it', no:'No, save issue'})}`],
-      () => ['How did you report it?', form(`
-        ${d.supply === 'unknown' ? '<p>Confirm the supply type before adding reporting details. You can go back and save the issue now.</p>' : `
+      () => ['How did you report it?', d.supply === 'unknown' ?
+        `<p>Confirm the supply type before adding reporting details. You can save the issue now and add those details later.</p>
+        ${action('issue-save-without-report', 'Save issue without report details', 'primary')}` : form(`
         ${authorityFor(d) ? `<p>Reported to <strong>${escape(authorityFor(d))}</strong></p>` : input('authority', 'Authority you contacted', 160, true)}
         <div class="field"><label for="sd-reported">Date and time reported (SAST)</label>
           <input id="sd-reported" name="reported" type="datetime-local" value="${escape(d.reported)}" max="${dateInput(Date.now())}" required></div>
@@ -87,7 +88,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         ${input('reference', 'Reference number', 160)}
         <label class="sd-check"><input name="no_reference" type="checkbox" ${d.no_reference ? 'checked' : ''}> No reference received</label>
         ${d.supply === 'eskom' ? input('meter', 'Meter number (if known)', 120) : input('official', 'Official contacted (optional)', 160)}
-        ${submit('Save issue')}`}`)],
+        ${submit('Save issue')}`)],
     ];
     const [question, body] = steps[d.step]();
     draw(ctx, d.id ? 'Update issue' : 'Record an issue', '',
@@ -298,6 +299,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         }
         ctx.issueDraft.step = 2;
         return draftForm(ctx);
+      case 'issue-save-without-report': return saveDraft(ctx);
       case 'issue-reported':
         if (value === 'no') return saveDraft(ctx);
         ctx.issueDraft.step = 4;

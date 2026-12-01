@@ -111,7 +111,13 @@ function serviceReportingFlow(service, supply, hours, followUp = false, response
     form.requestSubmit();
     await expect('#sd-guide-question', 'already reported');
     if (${followUp} || '${supply}' === 'unknown') {
-      await click('issue-reported','no');
+      if ('${supply}' === 'unknown') {
+        await click('issue-reported','yes');
+        await expect('.sd-record-form', 'Confirm the supply type');
+        await click('issue-save-without-report');
+      } else {
+        await click('issue-reported','no');
+      }
       await expect('.sd-message','Issue recorded');
       await expect('.sd-badge','Not yet reported');
       await click('issues');
@@ -734,6 +740,7 @@ SCENARIOS['service-guided-details-desktop'] = {...SCENARIOS['service-guided-deta
 SCENARIOS['service-guided-dashboard-desktop'] = {...SCENARIOS['service-dashboard-desktop'], path:'/?guided'};
 SCENARIOS['service-guided-dashboard-phone'] = {...SCENARIOS['service-guided-dashboard-desktop'], vp:PHONE};
 SCENARIOS['service-assistant-desktop'] = {...SCENARIOS['service-assistant-phone'], vp:DESKTOP};
+SCENARIOS['pho-secure-auth-desktop'] = {...SCENARIOS['pho-dedicated-phone'], vp:DESKTOP};
 SCENARIOS['pho-demo-phone'] = {...SCENARIOS['pho-demo-desktop'], vp:PHONE};
 
 async function cdpSession(wsUrl) {
