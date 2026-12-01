@@ -198,26 +198,37 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   }
 
   function resolutionForm(row, leader) {
-    return `<section class="sd-panel"><h2>Update issue</h2>
-      ${!leader ? `<details><summary>Add follow-up</summary><form data-form="issue-followup">
-        <div class="field"><label for="sd-note">Follow-up note</label><textarea id="sd-note" name="note" rows="2" maxlength="1200" required></textarea></div>
-        <div class="field"><label for="sd-next">Next follow-up (optional, SAST)</label><input id="sd-next" name="next" type="datetime-local" min="${dateInput(Date.now())}"></div>
-        <button class="btn outline">Save follow-up</button></form></details>` : ''}
-      <details><summary>Mark resolved</summary><form data-form="issue-resolve">
-        <div class="field"><label for="sd-resolution-source">How was restoration confirmed?</label><input id="sd-resolution-source" name="source" maxlength="900" required></div>
-        <button class="btn outline">Save resolution</button></form></details></section>`;
+    if (row.resolved_at) return '';
+    const service = row.service === 'water' ? 'water' : 'electricity';
+    if (leader) return `<section class="sd-panel"><h2>Has the fault been fixed?</h2>
+      <div class="sd-guide-choices">${action('issue-resolve-now', 'Yes — Mark resolved', 'primary')}</div></section>`;
+    if (!row.reported_at) return `<section class="sd-panel sd-next-step"><h2>Next step: report the fault</h2>
+      ${guidance(row.service, row.supply)}
+      <p>Contact the responsible authority. Once you have reported the fault, press the button below.</p>
+      <div class="sd-guide-choices">${action('issue-edit', 'I have reported it / update details', 'primary')}</div></section>`;
+    return `<section class="sd-panel sd-followup-options"><details><summary>Add a follow-up note (optional)</summary><form data-form="issue-followup">
+      <div class="field"><label for="sd-note">Follow-up note</label><textarea id="sd-note" name="note" rows="2" maxlength="1200" required></textarea></div>
+      <div class="field"><label for="sd-next">Next follow-up (optional, SAST)</label><input id="sd-next" name="next" type="datetime-local" min="${dateInput(Date.now())}"></div>
+      <button class="btn outline">Save follow-up</button></form></details></section>`;
   }
 
   function restorationCheck(row) {
-    if (!checkDue(row)) return '';
-    return `<section class="sd-panel sd-restoration-check">
-      <h2>Is the electricity back on?</h2><p>${escape(row.area || 'Affected area still needed')}</p>
-      ${!row.escalation ? '<p>Check with the affected resident before asking Kevin to intervene. If the fault is still unresolved, all required details must be completed first.</p>' : ''}
+    if (!row.reported_at || row.resolved_at) return '';
+    const due = checkDue(row);
+    const service = row.service === 'water' ? 'water' : 'electricity';
+    const eskom = row.supply === 'eskom';
+    const waiting = eskom && !due && !row.escalation;
+    return `<section class="sd-panel sd-next-step ${due ? 'sd-restoration-check' : ''}">
+      <h2>Is the ${service} back on?</h2><p>${escape(row.area || 'Affected area still needed')}</p>
+      <p>Check with the affected resident before answering.</p>
       <div class="sd-guide-choices">
-        ${action('issue-check', 'Yes — Mark resolved', 'primary', 'data-value="restored"')}
-        ${!row.escalation ? action('issue-review', 'No — Request Kevin’s review') : '<p>Kevin already has this request.</p>'}
-        ${action('issue-check', 'Not sure — Check again later', 'outline', 'data-value="later"')}
-      </div></section>`;
+        ${action('issue-resolve-now', 'Yes — Mark resolved', 'primary')}
+        ${due && !row.escalation ? action('issue-review', eskomMissing(row).length ? 'No — Complete missing information' : 'No — Request Kevin’s review', 'outline') :
+          row.escalation ? '<p>Kevin already has this request.</p>' : action('issue-still-off', 'No — Still off', 'outline')}
+        ${action(due ? 'issue-check' : 'issue-snooze', 'Not sure — Check tomorrow', 'outline', 'data-value="later"')}
+      </div>
+      ${waiting ? '<p>For Eskom, only request escalation after 72 hours from the original WhatsApp report. You can close the issue whenever service returns.</p>' : ''}
+    </section>`;
   }
 
   function eskomReadiness(row, leader, requesting) {
@@ -252,14 +263,15 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       ['Next follow-up', !row.resolved_at && stamp(row.followup_at)], ['Resolved', stamp(row.resolved_at)],
     ];
     draw(ctx, escape(row.area || 'Affected area still needed'), kind(row),
-      `${!ctx.leader ? restorationCheck(row) : ''}
+      `${!ctx.leader ? (row.reported_at ? restorationCheck(row) : resolutionForm(row, false)) : ''}
+      ${!ctx.leader && !row.resolved_at ? eskomReadiness(row, false, ctx.showIssueReview) : ''}
       <div class="sd-detail-grid"><div class="sd-stack"><section class="sd-panel">
         <div class="sd-case-heading"><h2>Issue details</h2><span class="sd-badge">${badge}</span></div>
         ${row.description ? `<p class="sd-description">${escape(row.description)}</p>` : ''}
         <dl class="sd-details">${facts.filter(([,value]) => value).map(([label,value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-        ${!ctx.leader && !row.reported_at ? `${guidance(row.service, row.supply)}<p>Report the fault to the responsible authority first, then update this issue with the original reporting details.</p>${action('issue-edit','Update issue','outline')}` : ''}
+
       </section>
-      ${eskomReadiness(row, ctx.leader, ctx.showIssueReview)}
+      ${ctx.leader ? eskomReadiness(row, true, ctx.showIssueReview) : ''}
       ${ctx.leader && ctx.detail ? `<section class="sd-panel"><h2>Eskom escalation</h2>${statusForm(ctx.detail)}
       ${ctx.detail.actioned_at ? `<p>Action recorded ${escape(stamp(ctx.detail.actioned_at))}</p>` : ''}</section>` : ''}
       </div><div class="sd-stack">
@@ -270,7 +282,8 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       <details class="sd-panel"><summary>History</summary><ol class="sd-history">${[...(row.history || [])].reverse().map(event =>
         `<li><strong>${escape(event.type)}</strong><small>${escape(event.actor)} · ${escape(stamp(event.at))}</small>
         ${event.scheduled_for ? `<p>Scheduled for ${escape(stamp(event.scheduled_for))}</p>` : ''}
-        ${event.note ? `<p>${escape(event.note)}</p>` : ''}</li>`).join('')}</ol></details></div></div>`, back());
+        ${event.note ? `<p>${escape(event.note)}</p>` : ''}</li>`).join('')}</ol></details>
+      ${!ctx.leader ? `<section class="sd-panel sd-removal"><h2>Recorded by mistake?</h2>${!row.escalation && !row.verified_at && !row.escalation_started ? action('issue-remove','Remove issue','outline') : '<p>Contact the constituency office to correct an escalated or verified issue.</p>'}</section>` : ''}</div></div>`, back());
     if (notice) notify(ctx, notice);
   }
 
@@ -357,6 +370,27 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         return list(ctx);
       }
       case 'issue-detail': return getIssue(ctx, value);
+      case 'issue-resolve-now': {
+        const {id, version} = ctx.issue;
+        if (!confirm('Confirm that the service is restored and close this issue?')) return;
+        await json(ctx, `${issuePath(id)}/resolve`, 'POST', {version, note:ctx.leader ? 'Leadership confirmed restoration.' : 'Councillor confirmed restoration.'});
+        return getIssue(ctx, id, 'Issue resolved.');
+      }
+      case 'issue-still-off':
+      case 'issue-snooze': {
+        const {id, version, supply} = ctx.issue;
+        const note = sd === 'issue-still-off' ? 'Councillor confirmed the service is still off.' : 'Councillor will check restoration tomorrow.';
+        await json(ctx, `${issuePath(id)}/follow-up`, 'POST', {version, note, next_at:null});
+        return getIssue(ctx, id, 'Check again tomorrow.');
+      }
+      case 'issue-remove': {
+        if (ctx.leader || !confirm('Remove this incorrectly recorded issue from your list and reports? This does not cancel a report sent to the authority.')) return;
+        const {id, version} = ctx.issue;
+        await json(ctx, `${issuePath(id)}/remove`, 'POST', {version});
+        await list(ctx);
+        notify(ctx, 'Issue removed.');
+        return;
+      }
       case 'issue-check': {
         const {id, version} = ctx.issue;
         await json(ctx, `${issuePath(id)}/eskom-check`, 'POST', {version, response:value});
@@ -371,7 +405,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         }
         ctx.showIssueReview = true;
         issueDetail(ctx);
-        ctx.root.querySelector('[data-form="issue-escalate"] input')?.focus();
+        ctx.root.querySelector('[data-form="issue-escalate"] input, [data-form="issue-escalate"] textarea')?.focus();
         return;
       }
     }

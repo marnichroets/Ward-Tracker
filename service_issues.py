@@ -102,6 +102,10 @@ class FollowUp(StrictModel):
     next_at: AwareDatetime | None = None
 
 
+class RemoveIssue(StrictModel):
+    version: Version
+
+
 class ResolveIssue(StrictModel):
     version: Version
     note: Description
@@ -184,7 +188,7 @@ def summarize(rows):
 
 
 async def report_summary(collection, period, *, municipality=None, ward=None, person_id=None):
-    query = {}
+    query = {"removed_at": None}
     if municipality:
         query["municipality"] = municipality
     if ward:

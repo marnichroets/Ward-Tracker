@@ -165,14 +165,14 @@ function serviceReportingFlow(service, supply, hours, followUp = false, response
         entry.click();
         await expect('.sd-restoration-check', area);
       } else {
-        await click('issue-check','${response}');
+        if ('${response}' === 'restored') { window.confirm = () => true; await click('issue-resolve-now'); } else await click('issue-check','${response}');
         await expect('.sd-message','${response === 'later' ? 'Check again tomorrow' : 'Issue resolved'}');
         if (document.querySelector(root + ' .sd-restoration-check')) throw new Error('Restoration check still visible');
       }
       return {area, reported:true, restoration:'${response}'};
     }
     if (document.querySelector(root + ' .sd-restoration-check')) throw new Error('Ineligible restoration check shown');
-    if ('${supply}' === 'eskom') await expect('.sd-panel:nth-child(2)', 'Available from');
+    if ('${supply}' === 'eskom') await expect('.sd-next-step', '72 hours');
     if (${followUp}) {
       const follow = await waitFor(root + ' [data-form="issue-followup"]');
       follow.closest('details').open = true;
@@ -180,11 +180,9 @@ function serviceReportingFlow(service, supply, hours, followUp = false, response
       set(follow,'next',localDateTime(24));
       follow.requestSubmit();
       await expect('.sd-message','Follow-up saved');
-      const resolve = await waitFor(root + ' [data-form="issue-resolve"]');
-      resolve.closest('details').open = true;
-      set(resolve,'source','Authority confirmed restoration');
-      resolve.requestSubmit();
-      await expect('.sd-message','Resolution saved');
+      window.confirm = () => true;
+      await click('issue-resolve-now');
+      await expect('.sd-message','Issue resolved');
       await expect('.sd-badge','Resolved');
     }
     return {area, reported:true, followUpAndResolution:${followUp}};
@@ -385,11 +383,9 @@ export const SCENARIOS = {
         item.textContent.includes('Synthetic eskom review') && item.textContent.includes('Actioned · unresolved'));
       if (!row) throw new Error('Run service-linked-detail-desktop first');
       row.click();
-      const resolve = await waitFor(root+' [data-form="issue-resolve"]');
-      resolve.closest('details').open = true;
-      set(resolve,'source','Fictional authority confirmed restoration');
-      resolve.requestSubmit();
-      await expect('.sd-message', 'Resolution saved');
+      window.confirm = () => true;
+      await click('issue-resolve-now');
+      await expect('.sd-message', 'Issue resolved');
       await expect('.sd-case-heading .sd-badge', 'Resolved');
       await expect('.sd-history', 'Issue resolved');
       await click('issues');
@@ -695,6 +691,24 @@ export const SCENARIOS = {
 
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+SCENARIOS['service-remove-mistake-phone'] = {vp:PHONE, hash:'', waitFor:'#whoName', actions: serviceCouncillor + `
+    await click('issue-new');
+    await click('issue-service','water');
+    await click('issue-supply','unknown');
+    const form = await waitFor(root+' [data-form="issue-draft-form"]');
+    const area = 'Synthetic recorded by mistake ' + Date.now();
+    set(form,'area',area); set(form,'description','Fictional test report');
+    form.requestSubmit();
+    await click('issue-reported','no');
+    await expect('.sd-next-step','Next step: report the fault');
+    window.confirm = () => false;
+    await click('issue-remove');
+    await expect('.sd-next-step','Next step: report the fault');
+    window.confirm = () => true;
+    await click('issue-remove');
+    await expect('.sd-message','Issue removed');
+    if ([...document.querySelectorAll(root+' .sd-row')].some(row => row.textContent.includes(area))) throw new Error('Removed issue still in list');
+    return {removed:true, confirmed:true};`};
 SCENARIOS['service-eskom-complete-later-phone'] = {
   vp: PHONE, hash:'', waitFor:'#whoName', actions: serviceCouncillor + `
     await click('issue-new');
@@ -715,9 +729,9 @@ SCENARIOS['service-eskom-complete-later-phone'] = {
     await expect('.sd-message', 'Issue recorded');
     const details = await waitFor(root + ' [data-form="issue-eskom-details"]');
     if (!details.elements.reference || !details.elements.meter) throw new Error('Missing fields were not identified');
-    await expect('.sd-detail-grid','cannot be escalated until all required information is complete');
-    await expect('.sd-detail-grid','Contact Eskom on WhatsApp');
-    await expect('.sd-detail-grid','Ask the affected customer');
+    await expect('.sd-next-step + .sd-panel','cannot be escalated until all required information is complete');
+    await expect('.sd-next-step + .sd-panel','Contact Eskom on WhatsApp');
+    await expect('.sd-next-step + .sd-panel','Ask the affected customer');
     if (!document.querySelector(root + ' .sd-restoration-check')) throw new Error('Restoration check missing');
     set(details, 'reference', 'FICTIONAL-LATER-' + Date.now());
     details.requestSubmit();

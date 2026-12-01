@@ -525,3 +525,43 @@ def test_eskom_countdown_runs_without_reference_or_meter(app, monkeypatch):
     response = client.post(url, headers=own, json=body)
     assert response.status_code == 200
     assert response.json()["reported_at"] == sd.iso(original)
+
+
+@pytest.mark.parametrize("reported", [False, True])
+def test_remove_mistaken_issue_preserves_audit_and_excludes_reporting(app, reported):
+    client, people, store = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    data = {"report": {"reported_at": sd.iso(NOW - timedelta(hours=1)), "channel": "phone", "no_reference": True}} if reported else {}
+    row = make_issue(client, own, **data)
+    url = f"{BASE}/issues/{row['id']}"
+    body = {"version": row["version"]}
+    assert client.post(url + "/remove", headers=other, json=body).status_code == 404
+    assert client.post(url + "/remove", headers=kevin, json=body).status_code == 403
+    assert client.post(url + "/remove", headers=own, json={"version": row["version"] + 1}).status_code == 409
+    assert client.post(url + "/remove", headers=own, json=body).json() == {"removed": True}
+    assert client.get(url, headers=own).status_code == 404
+    assert client.post(url + "/resolve", headers=own, json={**body, "note": "Fixed"}).status_code == 404
+    assert client.get(BASE + "/issues", headers=own).json()["issues"] == []
+    assert client.get(BASE + "/issues", headers=kevin).json()["summary"]["captured"] == 0
+    assert not events(client, bearer(main.make_leader_token()))
+    saved = store[si.COLLECTION].docs[0]
+    assert saved["removed_at"] and saved["history"][-1]["type"] == "Recorded by mistake"
+    assert saved["followup_at"] is None
+    assert bool(saved.get("reported_at")) == reported
+
+
+def test_escalated_or_verified_issue_cannot_be_removed(app):
+    client, people, store = app
+    own, kevin = sign_in(client, people[0]), leader(client)
+    row = make_issue(client, own, service="electricity", supply="eskom", report={
+        "reported_at": sd.iso(NOW - timedelta(hours=73)), "channel": "whatsapp",
+        "reference": "REMOVE-GUARD", "meter": METER,
+    })
+    url = f"{BASE}/issues/{row['id']}"
+    assert client.post(url + "/escalate", headers=own, json={}).status_code == 201
+    assert client.post(url + "/remove", headers=own, json={"version": row["version"]}).status_code == 409
+    assert client.get(BASE + "/escalations", headers=kevin).json()["summary"]["outstanding"] == 1
+    water = make_issue(client, own, report={"reported_at": sd.iso(NOW - timedelta(hours=1)), "channel": "phone", "no_reference": True})
+    url = f"{BASE}/issues/{water['id']}"
+    verified = client.post(url + "/verify", headers=kevin, json={"version": water["version"], "source": "Authority confirmed"}).json()
+    assert client.post(url + "/remove", headers=own, json={"version": verified["version"]}).status_code == 409

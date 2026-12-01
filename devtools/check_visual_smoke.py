@@ -21,6 +21,7 @@ EXPECTED_SCREENS = {
     "service-submit-phone": "screenServiceDelivery",
     "service-dashboard-desktop": "screenLeadership",
     "service-eskom-complete-later-phone": "screenServiceDelivery",
+    "service-remove-mistake-phone": "screenServiceDelivery",
     "service-eskom-unanswered-phone": "screenServiceDelivery",
     "service-eskom-submit-phone": "screenServiceDelivery",
     "service-eskom-readiness-desktop": "screenLeadership",

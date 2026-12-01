@@ -15,7 +15,7 @@ LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority",
                "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard",
                "eskom_check_after", "channel", "eskom_report_pending")
 DETAIL_FIELDS = (*LIST_FIELDS, "description", "official", "reference", "no_reference",
-                 "verified_by", "version", "history", "meter", "supplier_confirmed")
+                 "verified_by", "version", "history", "meter", "supplier_confirmed", "escalation_started")
 
 
 async def sync_resolved_escalation(collection, issue):
@@ -77,7 +77,7 @@ def register_issue_routes(router, *, database, access, escalations):
         if not actor["leader"]:
             query["owner_id"] = actor["owner_id"]
         doc = await collection().find_one(query)
-        if not doc:
+        if not doc or doc.get("removed_at"):
             raise not_found()
         return doc
 
@@ -104,7 +104,7 @@ def register_issue_routes(router, *, database, access, escalations):
     def history_event(actor, at, kind, note=""):
         return {"at": at, "actor": actor["name"], "type": kind, "note": note}
 
-    async def update(doc, version, fields, actor, event=None, note=""):
+    async def update(doc, version, fields, actor, event=None, note="", extra_query=None):
         if doc["version"] != version:
             raise HTTPException(409, "This issue was updated. Reopen it before making changes.")
         if event:
@@ -116,7 +116,7 @@ def register_issue_routes(router, *, database, access, escalations):
                 record["scheduled_for"] = fields["followup_at"]
             fields["history"] = [*history, record]
         result = await collection().find_one_and_update(
-            {"_id": doc["_id"], "version": version},
+            {"_id": doc["_id"], "version": version, "removed_at": None, **(extra_query or {})},
             {"$set": {**fields, "version": version + 1}},
             return_document=True,
         )
@@ -130,7 +130,9 @@ def register_issue_routes(router, *, database, access, escalations):
 
     @router.get("/issues")
     async def list_issues(actor: dict = Depends(access)):
-        query = {} if actor["leader"] else {"owner_id": actor["owner_id"]}
+        query = {"removed_at": None}
+        if not actor["leader"]:
+            query["owner_id"] = actor["owner_id"]
         projection = dict.fromkeys((*LIST_FIELDS, *si.ESKOM_DETAILS), 1)
         docs = [doc async for doc in collection().find(query, projection).sort("created_at", -1)]
         return {"issues": [summary(doc) for doc in docs], "summary": si.summarize(docs), "name": actor["name"]}
@@ -143,6 +145,8 @@ def register_issue_routes(router, *, database, access, escalations):
         oid = ObjectId(digest[:24])
         existing = await collection().find_one({"_id": oid, "owner_id": actor["owner_id"]})
         if existing:
+            if existing.get("removed_at"):
+                raise HTTPException(409, "This record was removed. Start a new issue if needed.")
             return detail(existing, actor)
         now = sd.now_utc()
         stamp = sd.iso(now)
@@ -167,6 +171,17 @@ def register_issue_routes(router, *, database, access, escalations):
         await sync_resolved_escalation(escalations(), doc)
         linked = await escalations().find_one({"issue_id": str(doc["_id"])}, {"status": 1})
         return {**detail(doc, actor), "escalation": {"id": str(linked["_id"]), "status": linked["status"]} if linked else None}
+
+    @router.post("/issues/{issue_id}/remove")
+    async def remove_issue(issue_id: str, body: si.RemoveIssue, actor: dict = Depends(access)):
+        if actor["leader"]:
+            raise denied()
+        doc = await scoped(issue_id, actor)
+        if doc.get("verified_at") or doc.get("escalation_started") or await escalations().find_one({"issue_id": issue_id}):
+            raise HTTPException(409, "This issue has already been escalated or verified. Contact the constituency office to correct it.")
+        await update(doc, body.version, {"removed_at": sd.iso(sd.now_utc()), "followup_at": None}, actor,
+                     "Recorded by mistake", extra_query={"escalation_started": None, "verified_at": None})
+        return {"removed": True}
 
     @router.put("/issues/{issue_id}")
     async def edit_draft(issue_id: str, body: si.EditIssue, actor: dict = Depends(access)):
@@ -325,6 +340,13 @@ def register_issue_routes(router, *, database, access, escalations):
                "owner_name": actor["name"], "owner_slug": actor["slug"], "created_at": sd.iso(now),
                "status": "new", "version": 1, "updated_at": None, "updated_by": None}
         duplicate = await escalations().find_one({"owner_id": actor["owner_id"], "reference": escalation.reference})
+        if duplicate and duplicate.get("issue_id") and duplicate["issue_id"] != issue_id:
+            raise HTTPException(409, "This Eskom reference is already linked to another service report.")
+        # Atomically prevent removal racing a validated escalation submission.
+        claim = await collection().update_one({"_id": doc["_id"], "version": doc["version"], "removed_at": None},
+                                              {"$set": {"escalation_started": True}})
+        if not claim.matched_count:
+            raise HTTPException(409, "This issue was updated. Reopen it before requesting review.")
         if not duplicate:
             try:
                 await escalations().insert_one(row)

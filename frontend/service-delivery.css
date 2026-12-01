@@ -335,3 +335,10 @@
 .sd-guide-choices .btn,.sd-record-form form>.btn{min-height:52px;font-size:17px}
 .sd-record-form form>.btn{margin-top:14px}
 .sd-record-form h2:focus-visible{outline:2px solid var(--blue);outline-offset:4px}
+
+/* Keep the next action above administrative details on every screen. */
+.sd-next-step{margin:0 0 16px;border-left:4px solid var(--blue);max-width:760px}
+.sd-next-step .sd-guide-choices{display:grid;gap:10px;margin:12px 0}
+.sd-next-step .sd-guide-choices .btn{width:100%;min-height:52px;text-align:center;white-space:normal}
+.sd-removal h2{font-size:15px}.sd-removal .btn{color:#892626}
+#serviceCouncillorMount .sd-next-step + .sd-panel{margin-bottom:16px}

@@ -1603,7 +1603,7 @@ async def pho_dashboard(response: Response, preset: str = "last_4_weeks", _: dic
     # candidate activity list, individual service cases, resident details,
     # meter numbers, Eskom references, or evidence.
     issue_rows = [row async for row in db[service_issues.COLLECTION].find(
-        {}, {"reported_at": 1, "verified_at": 1, "resolved_at": 1},
+        {"removed_at": None}, {"reported_at": 1, "verified_at": 1, "resolved_at": 1},
     )]
     issue_summary = service_issues.summarize(issue_rows)
     issue_summary["outstanding"] = sum(
@@ -3226,7 +3226,7 @@ async def _calendar_service_events(first: date, last: date) -> list[dict]:
     if not service_delivery.enabled():
         return []
     issues, escalations = await asyncio.gather(
-        db[service_issues.COLLECTION].find({}, dict.fromkeys(
+        db[service_issues.COLLECTION].find({"removed_at": None}, dict.fromkeys(
             ("service", "municipality", "ward", "reported_at", "verified_at", "followup_at", "resolved_at"), 1,
         )).to_list(length=None),
         db[service_delivery.COLLECTION].find({}, dict.fromkeys(
