@@ -13,7 +13,7 @@ from service_contacts import register_contact_routes
 
 LIST_FIELDS = ("service", "supply", "area", "municipality", "ward", "authority", "owner_name",
                "created_at", "reported_at", "verified_at", "resolved_at", "followup_at", "hazard",
-               "eskom_check_after", "channel")
+               "eskom_check_after", "channel", "eskom_report_pending")
 DETAIL_FIELDS = (*LIST_FIELDS, "description", "official", "reference", "no_reference",
                  "verified_by", "version", "history", "meter", "supplier_confirmed")
 
@@ -53,7 +53,10 @@ def register_issue_routes(router, *, database, access, escalations):
         return HTTPException(404, "Service delivery issue not found.")
 
     def summary(doc):
-        return {"id": str(doc["_id"]), **{key: doc.get(key) for key in LIST_FIELDS}}
+        result = {"id": str(doc["_id"]), **{key: doc.get(key) for key in LIST_FIELDS}}
+        if doc.get("supply") == "eskom":
+            result["eskom_missing"] = si.missing_eskom_details(doc)
+        return result
 
     def detail(doc, actor):
         private = {"meter", "reference", "official", "description", "history"} if not actor["leader"] else set()
@@ -84,8 +87,19 @@ def register_issue_routes(router, *, database, access, escalations):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    def report_fields(issue, report, now):
+    def report_fields(issue, report, now, previous=None):
+        was_pending = previous is not None and "eskom_report_pending" in previous and issue["supply"] == "eskom"
+        if was_pending:
+            reference = report.reference or previous.get("reference", "")
+            report = report.model_copy(update={
+                "reference": reference, "no_reference": not reference,
+                "meter": report.meter or previous.get("meter", ""),
+            })
         fields = checked(si.checked_report, issue, report, now)
+        if report.reported_at is None:
+            return {**fields, "eskom_report_pending": True, "followup_at": None}
+        if was_pending:
+            fields["eskom_report_pending"] = False
         hours = 0 if issue.get("hazard") else (72 if issue["supply"] == "eskom" else 24)
         return {**fields, "followup_at": sd.iso(report.reported_at + timedelta(hours=hours))}
 
@@ -119,7 +133,8 @@ def register_issue_routes(router, *, database, access, escalations):
     @router.get("/issues")
     async def list_issues(actor: dict = Depends(access)):
         query = {} if actor["leader"] else {"owner_id": actor["owner_id"]}
-        docs = [doc async for doc in collection().find(query, dict.fromkeys(LIST_FIELDS, 1)).sort("created_at", -1)]
+        projection = dict.fromkeys((*LIST_FIELDS, *si.ESKOM_DETAILS), 1)
+        docs = [doc async for doc in collection().find(query, projection).sort("created_at", -1)]
         return {"issues": [summary(doc) for doc in docs], "summary": si.summarize(docs), "name": actor["name"]}
 
     @router.post("/issues", status_code=201)
@@ -140,7 +155,8 @@ def register_issue_routes(router, *, database, access, escalations):
         }
         if body.report:
             doc.update(report_fields(doc, body.report, now))
-            doc["history"].append(history_event(actor, stamp, "External report confirmed by councillor"))
+            event = "External report confirmed by councillor" if body.report.reported_at else "Incomplete Eskom report saved"
+            doc["history"].append(history_event(actor, stamp, event))
         try:
             await collection().insert_one(doc)
         except DuplicateKeyError:
@@ -161,12 +177,16 @@ def register_issue_routes(router, *, database, access, escalations):
         doc = await scoped(issue_id, actor)
         fields = checked(si.checked_fields, body, actor)
         if body.report:
-            fields.update(report_fields(fields, body.report, sd.now_utc()))
+            fields.update(report_fields(fields, body.report, sd.now_utc(), doc))
         if doc.get("reported_at"):
             if body.report and all(doc.get(key) == value for key, value in fields.items() if key != "followup_at"):
                 return detail(doc, actor)
             raise HTTPException(409, "A confirmed report is preserved in the history. Add a follow-up to record a correction.")
-        event = "External report confirmed by councillor" if body.report else "Draft updated"
+        if doc.get("eskom_report_pending") and body.supply != "eskom":
+            fields.update(eskom_report_pending=False, reference="", meter="", channel=None, no_reference=False)
+        event = "Draft updated"
+        if body.report:
+            event = "External report confirmed by councillor" if body.report.reported_at else "Incomplete Eskom report saved"
         return detail(await update(doc, body.version, fields, actor, event), actor)
 
     @router.post("/issues/{issue_id}/confirm")
@@ -174,13 +194,34 @@ def register_issue_routes(router, *, database, access, escalations):
         if actor["leader"]:
             raise denied()
         doc = await scoped(issue_id, actor)
-        fields = report_fields(doc, body, sd.now_utc())
+        fields = report_fields(doc, body, sd.now_utc(), doc)
         if doc.get("reported_at"):
             if all((doc.get(k) or "") == v if k == "meter" else doc.get(k) == v
                    for k, v in fields.items() if k != "followup_at"):
                 return detail(doc, actor)
             raise HTTPException(409, "The original external report has already been confirmed.")
         return detail(await update(doc, body.version, fields, actor, "External report confirmed by councillor"), actor)
+
+    @router.post("/issues/{issue_id}/eskom-details")
+    async def complete_eskom(issue_id: str, body: si.CompleteEskom, actor: dict = Depends(access)):
+        if actor["leader"]:
+            raise denied()
+        doc = await scoped(issue_id, actor)
+        if doc["supply"] != "eskom" or not doc.get("reported_at") or doc.get("resolved_at"):
+            raise HTTPException(409, "These details apply to a recorded, unresolved Eskom report.")
+        fields = {key: getattr(body, key) for key in si.missing_eskom_details(doc)
+                  if key in si.ESKOM_DETAILS and getattr(body, key)}
+        if "municipality" in fields:
+            if not sd.valid_eskom_municipality(fields["municipality"]):
+                raise HTTPException(422, "Enter the name of the affected municipality.")
+            fields["municipality"] = si.municipality_name(fields["municipality"])
+        if "ward" in fields:
+            fields["ward"] = si.safe_normalize_actual_ward_value(fields["ward"]) or fields["ward"]
+        if "reference" in fields:
+            fields["no_reference"] = False
+        if not fields:
+            return detail(doc, actor)
+        return detail(await update(doc, body.version, fields, actor, "Eskom report details completed"), actor)
 
     @router.post("/issues/{issue_id}/verify")
     async def verify_report(issue_id: str, body: si.VerifyReport, actor: dict = Depends(access)):
@@ -266,6 +307,8 @@ def register_issue_routes(router, *, database, access, escalations):
                 or not doc.get("reported_at") or doc.get("channel") != "whatsapp"):
             raise HTTPException(422, "Only an unresolved Eskom fault originally reported on WhatsApp can enter the standard escalation queue.")
         recorded = {key: doc.get(key) or getattr(body, key) for key in ("ward", "municipality", "reference")}
+        if not (doc.get("area") and doc.get("description")):
+            raise HTTPException(422, "Add the affected area and fault description before requesting Kevin’s review.")
         if not all(recorded.values()):
             raise HTTPException(422, "The Eskom reference, area, ward, municipality and fault description are required.")
         now = sd.now_utc()

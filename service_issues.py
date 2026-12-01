@@ -10,7 +10,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from leadership_reporting import safe_normalize_actual_ward_value, split_ward_key
-from service_delivery import iso
+from service_delivery import iso, valid_eskom_municipality
 from week_dates import SAST
 
 COLLECTION = "service_delivery_issues"
@@ -18,6 +18,8 @@ SUPPLIES = {"water": {"bulk", "reticulation", "unknown"}, "electricity": {"eskom
 Required = Annotated[str, StringConstraints(min_length=1, max_length=160)]
 Short = Annotated[str, StringConstraints(max_length=160)]
 Description = Annotated[str, StringConstraints(min_length=1, max_length=1200)]
+FaultDescription = Annotated[str, StringConstraints(max_length=1200)]
+Meter = Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")]
 Version = Annotated[int, Field(ge=1, strict=True)]
 
 
@@ -28,8 +30,8 @@ class StrictModel(BaseModel):
 class IssueFields(StrictModel):
     service: Literal["water", "electricity"]
     supply: Literal["bulk", "reticulation", "eskom", "municipal", "unknown"]
-    area: Required
-    description: Description
+    area: Short
+    description: FaultDescription
     municipality: Short = ""
     ward: Short = ""
     authority: Short = ""
@@ -38,12 +40,12 @@ class IssueFields(StrictModel):
 
 
 class ReportFields(StrictModel):
-    reported_at: AwareDatetime
+    reported_at: AwareDatetime | None
     channel: Literal["whatsapp", "phone", "email", "in_person", "portal", "other"]
     official: Short = ""
     reference: Short = ""
     no_reference: bool = False
-    meter: Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")] = ""
+    meter: Meter = ""
 
 
 class CreateIssue(IssueFields):
@@ -57,7 +59,32 @@ class EditIssue(IssueFields):
 
 
 class ConfirmReport(ReportFields):
+    reported_at: AwareDatetime
     version: Version
+
+
+class CompleteEskom(StrictModel):
+    version: Version
+    reference: Short = ""
+    meter: Meter = ""
+    area: Short = ""
+    ward: Short = ""
+    municipality: Short = ""
+    description: FaultDescription = ""
+
+
+ESKOM_DETAILS = ("reference", "meter", "area", "ward", "municipality", "description")
+
+
+def missing_eskom_details(issue):
+    if issue.get("supply") != "eskom" or issue.get("resolved_at"):
+        return []
+    missing = [key for key in ESKOM_DETAILS if not issue.get(key)]
+    if issue.get("municipality") and not valid_eskom_municipality(issue["municipality"]):
+        missing.append("municipality")
+    if not issue.get("reported_at"):
+        missing.insert(0, "reported_at")
+    return missing
 
 
 class EskomCheck(StrictModel):
@@ -82,7 +109,7 @@ class ResolveIssue(StrictModel):
 
 
 class RequestEscalation(StrictModel):
-    meter: Annotated[str, StringConstraints(pattern=r"^(?:[A-Za-z0-9][A-Za-z0-9 /-]{0,119})?$")] = ""
+    meter: Meter = ""
     reference: Short = ""
     ward: Short = ""
     municipality: Short = ""
@@ -105,6 +132,8 @@ def municipality_name(value):
 def checked_fields(body, actor):
     if body.supply not in SUPPLIES[body.service]:
         raise ValueError("Choose the relevant supply type.")
+    if body.supply != "eskom" and not (body.area and body.description):
+        raise ValueError("Enter the affected area and a brief fault description.")
     if body.hazard and body.service != "electricity":
         raise ValueError("The immediate electrical hazard flag applies to electricity issues.")
     if body.service == "electricity" and body.supply in {"eskom", "municipal"} and not body.supplier_confirmed:
@@ -124,7 +153,9 @@ def checked_fields(body, actor):
 
 
 def checked_report(issue, body, now):
-    if body.reported_at > now:
+    if body.reported_at is None and issue["supply"] != "eskom":
+        raise ValueError("Enter the date and time of the external report.")
+    if body.reported_at and body.reported_at > now:
         raise ValueError("The external report time must be in the past.")
     if issue.get("supply") == "unknown" or not issue.get("authority"):
         raise ValueError("Confirm the responsible authority on the draft before recording the external report.")
@@ -135,7 +166,7 @@ def checked_report(issue, body, now):
     if body.reference and body.no_reference:
         raise ValueError("Choose either a reference number or no reference provided.")
     return {
-        "reported_at": iso(body.reported_at), "channel": body.channel, "official": body.official,
+        "reported_at": iso(body.reported_at) if body.reported_at else None, "channel": body.channel, "official": body.official,
         "reference": body.reference, "no_reference": body.no_reference,
         "meter": body.meter if issue["supply"] == "eskom" else "",
     }

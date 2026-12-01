@@ -695,6 +695,47 @@ export const SCENARIOS = {
 
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+SCENARIOS['service-eskom-complete-later-phone'] = {
+  vp: PHONE, hash:'', waitFor:'#whoName', actions: serviceCouncillor + `
+    await click('issue-new');
+    await click('issue-service', 'electricity');
+    await click('issue-supply', 'eskom');
+    let form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    const area = 'Synthetic Eskom incomplete ' + Date.now();
+    set(form, 'area', area);
+    set(form, 'description', 'Fictional loss of electricity');
+    form.requestSubmit();
+    await click('issue-reported', 'yes');
+    form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    set(form, 'reported', localDateTime(-74));
+    form.requestSubmit();
+    await expect('.sd-message', 'Issue recorded');
+    const details = await waitFor(root + ' [data-form="issue-eskom-details"]');
+    if (!details.elements.reference || !details.elements.meter) throw new Error('Missing fields were not identified');
+    if (!document.querySelector(root + ' .sd-restoration-check')) throw new Error('Restoration check missing');
+    set(details, 'reference', 'FICTIONAL-LATER-' + Date.now());
+    details.requestSubmit();
+    await expect('.sd-message', 'Details saved');
+    const remaining = await waitFor(root + ' [data-form="issue-eskom-details"]');
+    if (remaining.elements.reference || !remaining.elements.meter) throw new Error('Completion did not retain the saved reference');
+    return {area, missing:['meter'], restorationPrompt:true};`
+};
+SCENARIOS['service-eskom-readiness-desktop'] = {
+  vp: DESKTOP, login:leaderLogin, hash:'#leader', waitFor:'#leaderKpis .leader-kpi', actions: serviceLeader + `
+    const filter = await waitFor('#sd-issue-filter');
+    filter.value = 'eskom';
+    filter.dispatchEvent(new Event('change',{bubbles:true}));
+    for (const label of ['Missing information', 'Ready for escalation', 'Escalation requested', 'Actioned · unresolved']) {
+      await expect('.sd-case-list',label);
+    }
+    const incomplete = [...document.querySelectorAll(root + ' .sd-row')].find(row => row.textContent.includes('Synthetic Eskom incomplete'));
+    if (!incomplete?.textContent.includes('Missing information')) throw new Error('Incomplete issue missing from Kevin’s overdue list');
+    incomplete.click();
+    await expect('.sd-details','FICTIONAL-LATER-');
+    await expect('.sd-detail-grid','Customer meter number');
+    return {fourReadinessStates:true, leaderHasRecordedDetails:true};`
+};
+
 function pinAndExport(role, pin, ready, buttons) {
   return {
     hash: role === 'leader' ? '#leader' : '#admin',

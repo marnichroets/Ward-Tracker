@@ -427,3 +427,64 @@ def test_guided_issue_all_known_supplies(app, service, supply, authority, channe
     assert listing["issues"][0]["id"] == row["id"]
     assert listing["summary"]["reported"] == int(reported)
     assert listing["summary"]["drafts"] == int(not reported)
+
+
+def test_incomplete_eskom_details_can_be_completed_without_changing_report_time(app):
+    client, people, store = app
+    own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
+    report = {
+        "reported_at": None, "channel": "whatsapp", "reference": "GUIDED-PENDING",
+        "meter": "", "no_reference": False,
+    }
+    row = make_issue(client, own, service="electricity", supply="eskom", area="", description="", report=report)
+    url = f"{BASE}/issues/{row['id']}"
+    assert row["eskom_report_pending"] and row["has_reference"] and "reference" not in row
+    assert set(row["eskom_missing"]) == {"reported_at", "meter", "area", "description"}
+    original = sd.iso(NOW - timedelta(hours=72))
+    edit = {
+        **issue_input(service="electricity", supply="eskom", supplier_confirmed=True, area="", description=""),
+        "version": row["version"], "report": {"reported_at": original, "channel": "whatsapp", "no_reference": True},
+    }
+    confirmed = client.put(url, headers=own, json=edit)
+    assert confirmed.status_code == 200
+    row = confirmed.json()
+    assert not row["eskom_report_pending"] and row["reported_at"] == original
+    assert set(row["eskom_missing"]) == {"meter", "area", "description"}
+    assert client.put(url, headers=own, json=edit).json()["version"] == row["version"]
+    assert client.post(url + "/escalate", headers=own, json={}).status_code == 422
+
+    details = {"version": row["version"], "meter": METER, "area": "Synthetic square",
+               "description": "Fictional electricity fault", "reference": "DO-NOT-REPLACE"}
+    endpoint = url + "/eskom-details"
+    assert client.post(endpoint, headers=other, json=details).status_code == 404
+    assert client.post(endpoint, headers=kevin, json=details).status_code == 403
+    filled = client.post(endpoint, headers=own, json=details)
+    assert filled.status_code == 200 and filled.json()["eskom_missing"] == []
+    assert filled.json()["reported_at"] == original
+    leader_view = client.get(url, headers=kevin).json()
+    assert (leader_view["reference"], leader_view["meter"]) == ("GUIDED-PENDING", METER)
+    listing = client.get(BASE + "/issues", headers=kevin).json()["issues"][0]
+    assert not listing["eskom_missing"] and "meter" not in listing and "reference" not in listing
+    request = client.post(url + "/escalate", headers=own, json={})
+    assert request.status_code == 201
+    assert client.post(url + "/escalate", headers=own, json={}).json() == request.json()
+    assert len(store[sd.COLLECTION].docs) == 1
+
+
+def test_eskom_reports_with_missing_reference_and_meter_remain_visible_to_kevin(app):
+    client, people, _ = app
+    own, kevin = sign_in(client, people[0]), leader(client)
+    reported_at = sd.iso(NOW - timedelta(hours=73))
+    row = make_issue(client, own, service="electricity", supply="eskom", report={
+        "reported_at": reported_at, "channel": "whatsapp", "no_reference": True,
+    })
+    assert row["eskom_missing"] == ["reference", "meter"]
+    listing = client.get(BASE + "/issues", headers=kevin).json()["issues"][0]
+    assert listing["reported_at"] == reported_at and listing["eskom_missing"] == ["reference", "meter"]
+    url = f"{BASE}/issues/{row['id']}"
+    assert client.post(url + "/escalate", headers=own, json={}).status_code == 422
+    first = client.post(url + "/eskom-details", headers=own, json={"version": row["version"], "reference": "FICTIONAL-73"})
+    assert first.status_code == 200 and first.json()["eskom_missing"] == ["meter"]
+    second = client.post(url + "/eskom-details", headers=own, json={"version": first.json()["version"], "meter": METER})
+    assert second.status_code == 200 and second.json()["eskom_missing"] == []
+    assert client.get(url, headers=kevin).json()["reported_at"] == reported_at

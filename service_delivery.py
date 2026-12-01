@@ -57,6 +57,12 @@ def request_key(owner_id, reference: str) -> str:
     return f"eskom:{owner_id}:{reference.strip().casefold()}"
 
 
+def valid_eskom_municipality(value: str) -> bool:
+    return bool(value.strip()) and value.strip().casefold() not in {
+        "unknown", "unconfirmed", "other", "other / unconfirmed", "n/a",
+    }
+
+
 def escalation_fields(body: EscalationInput, now: datetime) -> dict:
     if body.reported_at > now:
         raise ValueError("Enter the original Eskom report date and time in the past.")
@@ -64,7 +70,7 @@ def escalation_fields(body: EscalationInput, now: datetime) -> dict:
     if now < eligible:
         local = eligible.astimezone(SAST).strftime("%d %b %Y at %H:%M:%S SAST")
         raise ValueError(f"This escalation becomes eligible on {local}.")
-    if body.municipality.casefold() in {"unknown", "unconfirmed", "other", "other / unconfirmed", "n/a"}:
+    if not valid_eskom_municipality(body.municipality):
         raise ValueError("Enter the name of the affected municipality.")
     municipality = {"amahlathi": "Amahlathi", "raymond mhlaba": "Raymond Mhlaba"}.get(
         body.municipality.casefold(), body.municipality,
