@@ -48,7 +48,13 @@ async function testGuidedRecord() {
   await click('issue-reported','yes');
   assert.match(markup,/Eskom WhatsApp/);
   assert.doesNotMatch(markup,/name="channel"|name="official"/);
-  form.elements = [{name:'reported',value:'2026-11-25T14:30'}, {name:'reference',value:'FICT-82'}];
+  assert.match(markup, /id="sd-reported"[^>]+required/);
+  form.elements = [{name:'reported',value:''}];
+  await assert.rejects(ui.formAction(ctx, form), /Enter the original reporting date and time/);
+  form.elements[0].value = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 16);
+  await assert.rejects(ui.formAction(ctx, form), /cannot be in the future/);
+  assert.equal(saved, undefined);
+  form.elements = [{name:'reported',value:new Date(Date.now() - 3600000).toISOString().slice(0, 16)}, {name:'reference',value:'FICT-82'}];
   await ui.formAction(ctx, form);
   assert.equal(saved.report.channel, 'whatsapp');
   assert.equal(saved.report.reference, 'FICT-82');

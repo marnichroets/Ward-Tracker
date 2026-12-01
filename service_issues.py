@@ -40,7 +40,7 @@ class IssueFields(StrictModel):
 
 
 class ReportFields(StrictModel):
-    reported_at: AwareDatetime | None
+    reported_at: AwareDatetime
     channel: Literal["whatsapp", "phone", "email", "in_person", "portal", "other"]
     official: Short = ""
     reference: Short = ""
@@ -59,7 +59,6 @@ class EditIssue(IssueFields):
 
 
 class ConfirmReport(ReportFields):
-    reported_at: AwareDatetime
     version: Version
 
 
@@ -153,9 +152,7 @@ def checked_fields(body, actor):
 
 
 def checked_report(issue, body, now):
-    if body.reported_at is None and issue["supply"] != "eskom":
-        raise ValueError("Enter the date and time of the external report.")
-    if body.reported_at and body.reported_at > now:
+    if body.reported_at > now:
         raise ValueError("The external report time must be in the past.")
     if issue.get("supply") == "unknown" or not issue.get("authority"):
         raise ValueError("Confirm the responsible authority on the draft before recording the external report.")
@@ -166,7 +163,7 @@ def checked_report(issue, body, now):
     if body.reference and body.no_reference:
         raise ValueError("Choose either a reference number or no reference provided.")
     return {
-        "reported_at": iso(body.reported_at) if body.reported_at else None, "channel": body.channel, "official": body.official,
+        "reported_at": iso(body.reported_at), "channel": body.channel, "official": body.official,
         "reference": body.reference, "no_reference": body.no_reference,
         "meter": body.meter if issue["supply"] == "eskom" else "",
     }

@@ -96,8 +96,6 @@ def register_issue_routes(router, *, database, access, escalations):
                 "meter": report.meter or previous.get("meter", ""),
             })
         fields = checked(si.checked_report, issue, report, now)
-        if report.reported_at is None:
-            return {**fields, "eskom_report_pending": True, "followup_at": None}
         if was_pending:
             fields["eskom_report_pending"] = False
         hours = 0 if issue.get("hazard") else (72 if issue["supply"] == "eskom" else 24)
@@ -155,7 +153,7 @@ def register_issue_routes(router, *, database, access, escalations):
         }
         if body.report:
             doc.update(report_fields(doc, body.report, now))
-            event = "External report confirmed by councillor" if body.report.reported_at else "Incomplete Eskom report saved"
+            event = "External report confirmed by councillor"
             doc["history"].append(history_event(actor, stamp, event))
         try:
             await collection().insert_one(doc)
@@ -186,7 +184,7 @@ def register_issue_routes(router, *, database, access, escalations):
             fields.update(eskom_report_pending=False, reference="", meter="", channel=None, no_reference=False)
         event = "Draft updated"
         if body.report:
-            event = "External report confirmed by councillor" if body.report.reported_at else "Incomplete Eskom report saved"
+            event = "External report confirmed by councillor"
         return detail(await update(doc, body.version, fields, actor, event), actor)
 
     @router.post("/issues/{issue_id}/confirm")

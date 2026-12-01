@@ -85,17 +85,18 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         ${action('issue-save-without-report', 'Save issue without report details', 'primary')}` : form(`
         ${authorityFor(d) ? `<p>Reported to <strong>${escape(authorityFor(d))}</strong></p>` : input('authority', 'Authority you contacted', 160, true)}
         <div class="field"><label for="sd-reported">${d.supply === 'eskom' ? 'Original WhatsApp reporting date and time (SAST)' : 'Date and time reported (SAST)'}</label>
-          <input id="sd-reported" name="reported" type="datetime-local" value="${escape(d.reported)}" max="${dateInput(Date.now())}" ${d.supply !== 'eskom' ? 'required' : ''}></div>
+          <input id="sd-reported" name="reported" type="datetime-local" value="${escape(d.reported)}" max="${dateInput(Date.now())}" required></div>
         ${d.supply === 'eskom' ? '<p>Reporting channel · Eskom WhatsApp</p>' :
           `<div class="field"><label for="sd-channel">Reporting channel</label><select id="sd-channel" name="channel">${options(channels, d.channel || 'phone')}</select></div>`}
         ${d.supply === 'eskom' ? `
           ${d.has_reference ? '<p>Eskom reference number recorded.</p>' : input('reference', eskomLabels.reference, 160)}
           ${d.has_meter ? '<p>Customer meter number recorded.</p>' : input('meter', eskomLabels.meter, 120)}
-          <p>For escalation, add the original reporting time, reference and meter number. You can save now and add missing details later.</p>` : `
+          <p>Enter the original reporting date and time. You can add a missing reference or meter number later.</p>` : `
           ${input('reference', 'Reference number', 160)}
           <label class="sd-check"><input name="no_reference" type="checkbox" ${d.no_reference ? 'checked' : ''}> No reference received</label>
           ${input('official', 'Official contacted (optional)', 160)}`}
-        ${submit('Save issue')}`)],
+        ${submit('Save issue')}
+        ${d.supply === 'eskom' ? action('issue-save-without-report', 'Save as unreported draft', 'link') : ''}`)],
     ];
     const [question, body] = steps[d.step]();
     draw(ctx, d.id ? 'Update issue' : 'Record an issue', '',
@@ -112,10 +113,14 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     if (d.hazard && fields.service === 'electricity') fields.hazard = true;
     fields.supplier_confirmed = fields.service === 'electricity' && ['municipal', 'eskom'].includes(fields.supply);
     if (reported) {
+      const reportedAt = dateValue(d.reported);
+      const instant = Date.parse(reportedAt);
+      if (!Number.isFinite(instant)) throw new Error('Enter the original reporting date and time.');
+      if (instant > Date.now()) throw new Error('The reporting date and time cannot be in the future.');
       const reference = (d.reference || '').trim();
       if (fields.supply !== 'eskom' && Boolean(reference) === Boolean(d.no_reference)) throw new Error('Enter a reference number or select No reference received.');
       fields.report = {
-        reported_at:dateValue(d.reported), channel:fields.supply === 'eskom' ? 'whatsapp' : d.channel || 'phone',
+        reported_at:reportedAt, channel:fields.supply === 'eskom' ? 'whatsapp' : d.channel || 'phone',
         official:d.official || '', reference, no_reference:fields.supply === 'eskom' ? !reference : Boolean(d.no_reference),
         meter:fields.supply === 'eskom' ? d.meter || '' : '',
       };

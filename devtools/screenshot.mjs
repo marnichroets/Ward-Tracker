@@ -707,6 +707,9 @@ SCENARIOS['service-eskom-complete-later-phone'] = {
     form.requestSubmit();
     await click('issue-reported', 'yes');
     form = await waitFor(root + ' [data-form="issue-draft-form"]');
+    if (!form.elements.reported.validity.valueMissing) throw new Error('Original reporting time is optional');
+    set(form, 'reported', localDateTime(1));
+    if (!form.elements.reported.validity.rangeOverflow) throw new Error('Future reporting time is accepted');
     set(form, 'reported', localDateTime(-74));
     form.requestSubmit();
     await expect('.sd-message', 'Issue recorded');

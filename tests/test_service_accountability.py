@@ -432,12 +432,13 @@ def test_guided_issue_all_known_supplies(app, service, supply, authority, channe
 def test_incomplete_eskom_details_can_be_completed_without_changing_report_time(app):
     client, people, store = app
     own, other, kevin = sign_in(client, people[0]), sign_in(client, people[1]), leader(client)
-    report = {
-        "reported_at": None, "channel": "whatsapp", "reference": "GUIDED-PENDING",
-        "meter": "", "no_reference": False,
-    }
-    row = make_issue(client, own, service="electricity", supply="eskom", area="", description="", report=report)
-    url = f"{BASE}/issues/{row['id']}"
+    draft = make_issue(client, own, service="electricity", supply="eskom", area="", description="")
+    url = f"{BASE}/issues/{draft['id']}"
+    # A record created before the original time became compulsory.
+    store[si.COLLECTION].docs[0].update(
+        eskom_report_pending=True, channel="whatsapp", reference="GUIDED-PENDING", no_reference=False,
+    )
+    row = client.get(url, headers=own).json()
     assert row["eskom_report_pending"] and row["has_reference"] and "reference" not in row
     assert set(row["eskom_missing"]) == {"reported_at", "meter", "area", "description"}
     original = sd.iso(NOW - timedelta(hours=72))
@@ -488,3 +489,39 @@ def test_eskom_reports_with_missing_reference_and_meter_remain_visible_to_kevin(
     second = client.post(url + "/eskom-details", headers=own, json={"version": first.json()["version"], "meter": METER})
     assert second.status_code == 200 and second.json()["eskom_missing"] == []
     assert client.get(url, headers=kevin).json()["reported_at"] == reported_at
+
+
+@pytest.mark.parametrize("timestamps", [{}, {"reported_at": None}, {"reported_at": sd.iso(NOW + timedelta(seconds=1))}])
+def test_eskom_confirmation_requires_original_nonfuture_timestamp(app, timestamps):
+    client, people, store = app
+    own = sign_in(client, people[0])
+    fields = issue_input(service="electricity", supply="eskom", supplier_confirmed=True)
+    report = {"channel": "whatsapp", "no_reference": True, **timestamps}
+    response = client.post(BASE + "/issues", headers=own, json={**fields, "request_id": str(uuid4()), "report": report})
+    assert response.status_code == 422
+    assert not store[si.COLLECTION].docs
+
+    draft = make_issue(client, own, **fields)
+    url = f"{BASE}/issues/{draft['id']}"
+    assert client.put(url, headers=own, json={**fields, "version": draft["version"], "report": report}).status_code == 422
+    assert client.post(url + "/confirm", headers=own, json={**report, "version": draft["version"]}).status_code == 422
+    saved = client.get(url, headers=own).json()
+    assert saved["reported_at"] is None and saved["version"] == draft["version"]
+
+
+def test_eskom_countdown_runs_without_reference_or_meter(app, monkeypatch):
+    client, people, _ = app
+    own = sign_in(client, people[0])
+    original = NOW - timedelta(hours=71)
+    row = make_issue(client, own, service="electricity", supply="eskom", report={
+        "reported_at": sd.iso(original), "channel": "whatsapp", "no_reference": True,
+    })
+    assert row["eskom_missing"] == ["reference", "meter"]
+    assert row["followup_at"] == sd.iso(original + sd.WAIT)
+    url = f"{BASE}/issues/{row['id']}/eskom-check"
+    body = {"version": row["version"], "response": "later"}
+    assert client.post(url, headers=own, json=body).status_code == 422
+    monkeypatch.setattr(sd, "now_utc", lambda: original + sd.WAIT)
+    response = client.post(url, headers=own, json=body)
+    assert response.status_code == 200
+    assert response.json()["reported_at"] == sd.iso(original)
