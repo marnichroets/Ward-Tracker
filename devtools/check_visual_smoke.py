@@ -41,6 +41,11 @@ EXPECTED_SCREENS = {
 }
 
 
+def action_data(item):
+    result = item.get("actionResult")
+    return json.loads(result) if isinstance(result, str) else result or {}
+
+
 def validate(path: Path) -> list[str]:
     items = json.loads(path.read_text(encoding="utf-8"))
     issues = []
@@ -66,7 +71,7 @@ def validate(path: Path) -> list[str]:
     pack = by_name.get("leader-meeting-desktop", {})
     if not pack.get("error"):
         try:
-            data = json.loads(pack.get("actionResult") or "{}")
+            data = action_data(pack)
             if data.get("slides") != 8:
                 issues.append(f"leader-meeting-desktop: expected 8 slides, got {data.get('slides')!r}")
         except (TypeError, json.JSONDecodeError) as exc:
@@ -74,7 +79,7 @@ def validate(path: Path) -> list[str]:
     offline = by_name.get("candidate-offline-synced-phone", {})
     if not offline.get("error"):
         try:
-            data = json.loads(offline.get("actionResult") or "{}")
+            data = action_data(offline)
             if data.get("queuedBefore") != 1 or data.get("queuedAfter") != 0:
                 issues.append(f"candidate-offline-synced-phone: sync did not clear queue: {data}")
         except (TypeError, json.JSONDecodeError) as exc:

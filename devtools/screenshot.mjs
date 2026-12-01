@@ -373,6 +373,27 @@ export const SCENARIOS = {
       for(let i=0;i<50&&!document.querySelector(root)?.textContent.includes('Action recorded');i++) await pause();
       if (!document.querySelector(root)?.textContent.includes('Action recorded')) throw new Error('Status was not recorded inline');
       return {linkedDetails:true,evidenceControlsRemoved:true,updatedStatus:'actioned'};` },
+  'service-kevin-resolves-desktop': {vp:DESKTOP, login:leaderLogin, hash:'#leader', waitFor:'#leaderKpis .leader-kpi',
+    actions: serviceLeader + `
+      const row = [...document.querySelectorAll(root+' .sd-row')].find(item =>
+        item.textContent.includes('Synthetic eskom review') && item.textContent.includes('Actioned · unresolved'));
+      if (!row) throw new Error('Run service-linked-detail-desktop first');
+      row.click();
+      const resolve = await waitFor(root+' [data-form="issue-resolve"]');
+      resolve.closest('details').open = true;
+      set(resolve,'source','Fictional authority confirmed restoration');
+      resolve.requestSubmit();
+      await expect('.sd-message', 'Resolution saved');
+      await expect('.sd-case-heading .sd-badge', 'Resolved');
+      await expect('.sd-history', 'Issue resolved');
+      await click('issues');
+      const filter = await waitFor('#sd-issue-filter');
+      filter.value = 'eskom';
+      filter.dispatchEvent(new Event('change',{bubbles:true}));
+      if ([...document.querySelectorAll(root+' .sd-row')].some(item => item.textContent.includes('Synthetic eskom review'))) {
+        throw new Error('Kevin’s resolved issue is still overdue');
+      }
+      return {kevinResolved:true, overdueFilterUpdated:true};` },
   'service-escalation-tablet': { vp: TABLET, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
       (await waitFor(root + ' .sd-row[data-sd="detail"]')).click();
