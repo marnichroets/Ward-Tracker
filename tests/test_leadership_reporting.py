@@ -86,6 +86,15 @@ class LeadershipReportingTests(unittest.TestCase):
             {"submitted": 2, "expected": 3},
         )
 
+    def test_historical_dashboard_includes_current_planner_with_same_scope(self):
+        args = (self.entries, self.roster, self.campaigns)
+        scope = {"now": self.now, "person_id": "alice-candidate"}
+        current = self.lr.build_dashboard(*args, **scope)
+        baseline = self.lr.build_dashboard(*args, preset="last_week", **scope)
+        historical = self.lr.build_dashboard(*args, preset="last_week", include_current_planner=True, **scope)
+        self.assertEqual(historical.pop("current_week_activity"), current["weekly_activity"])
+        self.assertEqual(historical, baseline)
+
     def test_candidate_activity_splits_logged_and_not_logged_by_period(self):
         dashboard = self.lr.build_dashboard(self.entries, self.roster, self.campaigns, now=self.now)
         candidate_activity = dashboard["candidate_activity"]

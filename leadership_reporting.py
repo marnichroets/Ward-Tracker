@@ -1496,8 +1496,11 @@ def weekly_operational_trend(
     scoped = filter_entries(entries, first, last, ward, person_id, context, municipality)
     pool = candidate_period_pool(context, ward, person_id, municipality)
     rows = []
+    by_week: dict[str, list[dict]] = {}
+    for doc in scoped:
+        by_week.setdefault(week_key_and_day_for_date(entry_date(doc))[0], []).append(doc)
     for week in iter_reporting_weeks(first, last):
-        week_entries = [doc for doc in scoped if (d := entry_date(doc)) and week["start_date"] <= d <= week["end_date"]]
+        week_entries = by_week.get(week["week_key"], [])
         captured = sum(1 for doc in week_entries if is_captured(doc))
         planned = sum(1 for doc in week_entries if not is_captured(doc) and entry_date(doc) > today)
         rows.append({
@@ -1639,6 +1642,7 @@ def build_dashboard(
     person_id: Optional[str] = None,
     now: datetime | date | None = None,
     municipality: Optional[str] = None,
+    include_current_planner: bool = False,
 ) -> dict:
     entries_list = reportable_activities(entries)
     campaigns_list = list(campaigns)
@@ -1711,7 +1715,7 @@ def build_dashboard(
         in_progress=period_in_progress,
     )
     weekly_activity = latest_activity(period_entries, today, context, limit=None, ascending=True)
-    return {
+    dashboard = {
         "period": period,
         "period_in_progress": period_in_progress,
         "filters": {"ward": ward or "", "person_id": person_id or "", "municipality": municipality or ""},
@@ -1757,6 +1761,15 @@ def build_dashboard(
         "capture_summary": capture_summary(period_entries, today),
         "municipality_summary": municipality_summary(period_entries, ward_rows, context, ward, person_id, municipality),
     }
+    if include_current_planner:
+        current_key = week_key_and_day_for_date(today)[0]
+        current_start, current_end = reporting_week_start(current_key), reporting_week_end(current_key)
+        if (start, end) == (current_start, current_end):
+            dashboard["current_week_activity"] = weekly_activity
+        else:
+            current = filter_entries(entries_list, current_start, current_end, ward, person_id, context, municipality)
+            dashboard["current_week_activity"] = latest_activity(current, today, context, limit=None, ascending=True)
+    return dashboard
 
 
 def build_ward_detail(

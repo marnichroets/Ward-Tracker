@@ -39,7 +39,10 @@ def _value_matches(value, condition):
                 if value == arg:
                     return False
             elif op == "$gte":
-                if value is _MISSING or value < arg:
+                if not isinstance(value, type(arg)) or value < arg:
+                    return False
+            elif op == "$lte":
+                if not isinstance(value, type(arg)) or value > arg:
                     return False
             elif op == "$lt":
                 if value is _MISSING or value >= arg:
@@ -55,7 +58,13 @@ def _value_matches(value, condition):
 
 
 def matches(doc, query):
-    return all(_value_matches(_get_path(doc, key), cond) for key, cond in (query or {}).items())
+    for key, condition in (query or {}).items():
+        if key == "$or":
+            if not any(matches(doc, branch) for branch in condition):
+                return False
+        elif not _value_matches(_get_path(doc, key), condition):
+            return False
+    return True
 
 
 def _project(doc, projection):

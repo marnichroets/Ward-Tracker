@@ -1214,10 +1214,12 @@ app.include_router(service_delivery_router(
 
 async def add_service_report(report: dict, **filters) -> None:
     if service_delivery.enabled():
-        summary = await service_delivery.report_summary(db[service_delivery.COLLECTION], report["period"], **filters)
+        summary, issues = await asyncio.gather(
+            service_delivery.report_summary(db[service_delivery.COLLECTION], report["period"], **filters),
+            service_issues.report_summary(db[service_issues.COLLECTION], report["period"], **filters),
+        )
         if summary:
             report["service_delivery"] = summary
-        issues = await service_issues.report_summary(db[service_issues.COLLECTION], report["period"], **filters)
         if issues:
             report["service_issues"] = issues
 
@@ -2155,10 +2157,22 @@ async def list_campaign_activities(campaign_id: str, person_id: Optional[str] = 
 
 
 # ---------- Coordinator Leader: read-only reporting ----------
+async def reporting_entries(query: dict) -> list[dict]:
+    return [entry_for_response(doc) async for doc in entries_col.find(query) if is_reportable_activity(doc)]
+
+
+async def reporting_roster() -> list[dict]:
+    return [oid_str(doc) async for doc in roster_col.find({})]
+
+
+async def reporting_campaigns() -> list[dict]:
+    return [campaign_for_response(doc) async for doc in campaigns_col.find({})]
+
+
 async def leadership_dataset() -> tuple[list[dict], list[dict], list[dict]]:
-    entries = [entry_for_response(doc) async for doc in entries_col.find({}) if is_reportable_activity(doc)]
-    roster = [oid_str(doc) async for doc in roster_col.find({})]
-    campaigns = [campaign_for_response(doc) async for doc in campaigns_col.find({})]
+    entries, roster, campaigns = await asyncio.gather(
+        reporting_entries({}), reporting_roster(), reporting_campaigns(),
+    )
     return entries, roster, campaigns
 
 
@@ -2178,8 +2192,12 @@ async def leader_dashboard(
     ward: Optional[str] = None,
     person_id: Optional[str] = None,
     municipality: Optional[str] = None,
+    include_current_planner: bool = False,
     _: bool = Depends(require_leader),
+    response: Response = None,
 ):
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store"
     entries, roster, campaigns = await leadership_dataset()
     try:
         dashboard = leadership_reporting.build_dashboard(
@@ -2192,6 +2210,7 @@ async def leader_dashboard(
             ward=ward,
             person_id=person_id,
             municipality=municipality,
+            include_current_planner=include_current_planner,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc))
@@ -2796,19 +2815,27 @@ async def _roster_capture_context() -> tuple[dict, dict]:
     return municipality_by_person, name_by_person
 
 
-async def _actual_wards_by_person() -> dict:
-    """Roster's own confirmed multi-ward assignments (name_slug -> list of
-    "Ward N" strings) — additive DISPLAY context for the Canvassing
-    Calendar's blank-ward fallback only (see
-    activity_calendar.resolve_logged_activity_geography); never written
-    back anywhere, never used to override an entry's own stored ward."""
-    result: dict = {}
-    async for r in roster_col.find({}, {"name_slug": 1, "name": 1, "actual_wards": 1}):
-        slug = r.get("name_slug") or slugify(r.get("name") or "")
-        if not slug:
-            continue
-        result[slug] = list(r.get("actual_wards") or [])
-    return result
+async def _calendar_roster_context() -> tuple[dict, dict, dict]:
+    municipalities, names, wards = {}, {}, {}
+    async for row in roster_col.find({}, {"name_slug": 1, "name": 1, "municipality": 1, "actual_wards": 1}):
+        slug = row.get("name_slug") or slugify(row.get("name") or "")
+        if slug:
+            municipalities[slug] = row.get("municipality") or ""
+            names[slug] = row.get("name") or ""
+            wards[slug] = list(row.get("actual_wards") or [])
+    return municipalities, names, wards
+
+
+async def _calendar_activities(start: date, end: date):
+    # Use both indexed fields. A legacy entry can derive its date from
+    # week_key + day, while an explicit activity_date can override its week.
+    earliest_anchor = date.fromordinal(max(date.min.toordinal(), start.toordinal() - 7))
+    latest_anchor = date.fromordinal(max(date.min.toordinal(), end.toordinal() - 1))
+    query = {"$or": [
+        {"activity_date": {"$gte": start.isoformat(), "$lte": end.isoformat()}},
+        {"week_key": {"$gte": earliest_anchor.isoformat(), "$lte": latest_anchor.isoformat()}},
+    ]}
+    return await asyncio.gather(reporting_entries(query), reporting_campaigns(), _calendar_roster_context())
 
 
 async def _all_capture_rows() -> list[dict]:
@@ -3102,11 +3129,9 @@ async def _calendar_rows(month_key: str, status: Optional[str]) -> list[dict]:
     Excel download — pulls the same `entries`/`campaigns`/roster collections
     every other admin report already reads, never writes anything."""
     start, end = month_bounds(month_key)
-    campaign_names = await _campaign_name_by_id()
-    municipality_by_person, roster_names = await _roster_capture_context()
-    actual_wards_by_person = await _actual_wards_by_person()
-    entries = [entry_for_response(doc) async for doc in entries_col.find({})]
-    campaigns = [campaign_for_response(doc) async for doc in campaigns_col.find({})]
+    entries, campaigns, roster = await _calendar_activities(start, end)
+    municipality_by_person, roster_names, actual_wards_by_person = roster
+    campaign_names = {campaign["id"]: campaign.get("name", "") for campaign in campaigns}
     # Explicit trusted campaign geography for the display-only municipality
     # fallback (step B of resolve_logged_activity_geography) — the exact
     # municipality/wards each campaign document already carries, keyed by
@@ -3169,18 +3194,18 @@ async def operational_calendar_data(start: str, end: str, manage_meetings: bool 
         first, last = operations_calendar.period(start, end)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    entries, _roster, campaigns = await leadership_dataset()
-    municipalities, names = await _roster_capture_context()
-    actual_wards = await _actual_wards_by_person()
+    activities, meetings, service_events = await asyncio.gather(
+        _calendar_activities(first, last),
+        _calendar_meetings(first, last),
+        _calendar_service_events(first, last),
+    )
+    entries, campaigns, (municipalities, names, actual_wards) = activities
     calendar_now = service_delivery.now_utc().astimezone(SAST)
     events = operations_calendar.activity_events(
         entries, campaigns, names, municipalities, actual_wards, first, last, calendar_now.date(),
         calendar_now.strftime("%H:%M"),
     )
-    meetings = db[operations_calendar.MEETINGS].find({"day": {"$in": [
-        (first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)
-    ]}})
-    async for meeting in meetings:
+    for meeting in meetings:
         if meeting["status"] == "cancelled":
             continue
         fields = {"meeting_id": str(meeting["_id"]), "version": meeting["version"]} if manage_meetings else {}
@@ -3188,15 +3213,27 @@ async def operational_calendar_data(start: str, end: str, manage_meetings: bool 
             f"meeting:{meeting['_id']}", "meeting", meeting["title"], date.fromisoformat(meeting["day"]),
             meeting["time"], meeting["municipality"], status=meeting["status"], venue=meeting["venue"], **fields,
         ))
-    if service_delivery.enabled():
-        issues = [doc async for doc in db[service_issues.COLLECTION].find({}, dict.fromkeys(
+    return {"events": operations_calendar.ordered(events + service_events)}
+
+
+async def _calendar_meetings(first: date, last: date) -> list[dict]:
+    return [meeting async for meeting in db[operations_calendar.MEETINGS].find({
+        "day": {"$gte": first.isoformat(), "$lte": last.isoformat()},
+    })]
+
+
+async def _calendar_service_events(first: date, last: date) -> list[dict]:
+    if not service_delivery.enabled():
+        return []
+    issues, escalations = await asyncio.gather(
+        db[service_issues.COLLECTION].find({}, dict.fromkeys(
             ("service", "municipality", "ward", "reported_at", "verified_at", "followup_at", "resolved_at"), 1,
-        ))]
-        escalations = [doc async for doc in db[service_delivery.COLLECTION].find({}, dict.fromkeys(
+        )).to_list(length=None),
+        db[service_delivery.COLLECTION].find({}, dict.fromkeys(
             ("municipality", "ward", "created_at", "status", "actioned_at", "resolved_at", "issue_id"), 1,
-        ))]
-        events += operations_calendar.service_events(issues, escalations, first, last)
-    return {"events": operations_calendar.ordered(events)}
+        )).to_list(length=None),
+    )
+    return operations_calendar.service_events(issues, escalations, first, last)
 
 
 @app.get("/api/admin/operations-calendar")

@@ -4594,12 +4594,16 @@ async function loadLeadership(){
     $('leaderTrend').innerHTML = '<div class="loading">Loading...</div>';
   }
   try{
-    const data = await api('/api/leader/dashboard?' + leaderQuery(), {headers: leaderHeaders()});
+    const isCurrentWeek = leaderWeekKey === CURRENT_WEEK_KEY && (leaderState.weeks || 1) === 1;
+    const planner = isCurrentWeek ? '' : '&include_current_planner=true';
+    const data = await api('/api/leader/dashboard?' + leaderQuery() + planner, {headers: leaderHeaders()});
     if(requestId !== leaderRequestSeq) return;
     renderLeadership(data);
     view.classList.remove('is-loading');  // The schedule request never blocks the dashboard.
-    if(leaderWeekKey === CURRENT_WEEK_KEY && (leaderState.weeks || 1) === 1){
+    if(isCurrentWeek){
       renderLeaderPlanner(data);
+    }else if(Array.isArray(data.current_week_activity)){
+      renderLeaderPlanner({weekly_activity: data.current_week_activity});
     }else{
       // Historical-period navigation must not hide the actual current week's
       // schedule. Reuse the same authorization and selected scope filters.

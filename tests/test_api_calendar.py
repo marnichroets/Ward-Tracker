@@ -18,7 +18,8 @@ except ModuleNotFoundError:
     HAS_API_DEPS = False
 
 if HAS_API_DEPS:
-    from test_api_smartsheet import FakeCollection, FakeEvidenceBucket
+    from test_api_smartsheet import FakeEvidenceBucket
+    from memory_db import MemoryCollection
 
 TEST_WEEK_KEY = current_week_key()
 TEST_WEEK_LABEL = format_week_label(TEST_WEEK_KEY)
@@ -69,9 +70,9 @@ class CalendarApiTests(unittest.TestCase):
         self.original_roster_col = appmod.roster_col
         self.original_campaigns_col = appmod.campaigns_col
         self.original_evidence_bucket = appmod.evidence_bucket
-        self.entries = FakeCollection()
-        self.roster = FakeCollection()
-        self.campaigns = FakeCollection()
+        self.entries = MemoryCollection()
+        self.roster = MemoryCollection()
+        self.campaigns = MemoryCollection()
         self.roster.docs = [
             {"_id": ObjectId(), "name": "Willem P", "ward": "Ward 7", "name_slug": "willem-p", "municipality": "Raymond Mhlaba"},
             {"_id": ObjectId(), "name": "Spokazi M", "ward": "Ward 14", "name_slug": "spokazi-m", "municipality": "Amahlathi"},
@@ -102,6 +103,15 @@ class CalendarApiTests(unittest.TestCase):
         self.assertEqual(result["next_month_key"], "2026-10")
         statuses = {e["status"] for e in result["entries"]}
         self.assertEqual(statuses, {"LOGGED", "PLANNED"})
+
+    def test_calendar_query_preserves_legacy_dates_and_explicit_dates(self):
+        self.entries.docs = [
+            entry_doc(week_key="2026-08-30", day="tue", activity_date=None),
+            entry_doc(week_key="2026-08-23", activity_date="2026-09-30"),
+            entry_doc(week_key="2026-09-27", day="sun", activity_date="2026-10-04"),
+        ]
+        result = asyncio.run(appmod.admin_calendar(month_key="2026-09", status=None, _=True))
+        self.assertEqual([row["date"] for row in result["entries"]], ["2026-09-01", "2026-09-30"])
 
     def test_raymond_mhlaba_ward_7_and_amahlathi_ward_7_remain_distinct(self):
         self.entries.docs = [
