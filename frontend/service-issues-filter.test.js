@@ -7,6 +7,8 @@ const at = hours => new Date(Date.now() - hours * 3600000).toISOString();
 const issues = [
   {id:'new-water',area:'New water',service:'water',created_at:at(1)},
   {id:'eligible',area:'Eskom eligible',service:'electricity',supply:'eskom',reported_at:at(73),created_at:at(73)},
+  {id:'incomplete',area:'Incomplete overdue',service:'electricity',supply:'eskom',reported_at:at(80),created_at:at(80),eskom_missing:['reference','meter']},
+  {id:'unconfirmed',area:'Unconfirmed complete',service:'electricity',supply:'eskom',reported_at:at(80),created_at:at(80),eskom_missing:[]},
   {id:'eskom-recent',area:'Eskom recent',service:'electricity',supply:'eskom',reported_at:at(71),created_at:at(71)},
   {id:'resolved',area:'Resolved water',service:'water',created_at:at(10),resolved_at:at(1)},
 ];
@@ -21,12 +23,12 @@ const ui = window.createServiceIssues({
   ]},
 });
 ui.list({token:'leader',leader:true}).then(() => {
-  assert.match(html,/<dt>Total issues<\/dt><dd>5<\/dd>/);
-  assert.match(html,/<dt>Unresolved<\/dt><dd>4<\/dd>/);
-  assert.match(html,/<dt>Resolved<\/dt><dd>1<\/dd>/);
-  assert.match(html,/<dt>Eskom unresolved 72\+ hours<\/dt><dd>2<\/dd>/);
+  assert.match(html,/<dt>Total escalations<\/dt><dd>2<\/dd>/);
+  assert.match(html,/<dt>Unresolved<\/dt><dd>2<\/dd>/);
+  assert.match(html,/<dt>Resolved<\/dt><dd>0<\/dd>/);
+  assert.match(html,/<dt>Awaiting Kevin<\/dt><dd>1<\/dd>/);
   assert.ok(html.indexOf('Eskom eligible') < html.indexOf('Legacy Eskom'));
-  assert.ok(html.indexOf('Legacy Eskom') < html.indexOf('New water'));
+  assert.doesNotMatch(html,/New water|Resolved water|Eskom recent|Incomplete overdue|Unconfirmed complete/);
   assert.doesNotMatch(html,/data-value="linked"|eskom-register/);
-  console.log('Kevin sees one issue list, linked requests counted once and urgent Eskom first');
+  console.log('Kevin sees only submitted escalations, linked requests counted once and unconfirmed issues excluded');
 }).catch(error => { console.error(error); process.exitCode = 1; });

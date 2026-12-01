@@ -64,6 +64,7 @@ jobs:
           node devtools/screenshot.mjs \
             landing-phone landing-desktop release-no-pho-phone pho-demo-desktop pho-dedicated-phone pho-dedicated-desktop inventory-executive-phone \
             service-assistant-phone service-submit-phone service-dashboard-desktop service-meeting-desktop \
+            service-eskom-complete-later-phone service-eskom-unanswered-phone service-eskom-submit-phone service-eskom-readiness-desktop \
             leader-desktop leader-phone leader-small-phone leader-meeting-desktop leader-meeting-phone leader-reports-phone \
             candidate-home-phone candidate-home-small-phone candidate-home-large-phone leader-inventory-desktop candidate-add-phone candidate-offline-synced-phone \
             coordinator-deeplink coordinator-desktop coordinator-phone coordinator-reports-phone coordinator-data-desktop \

@@ -342,11 +342,11 @@ export const SCENARIOS = {
       return {saved:true,writes,quantity:expected};` },
   'service-dashboard-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: serviceLeader + `
-      await expect('.sd-register-metrics','Eskom unresolved 72+ hours');
+      await expect('.sd-register-metrics','Awaiting Kevin');
       if (document.querySelectorAll(root+' .sd-register-metrics dt').length !== 4 || document.querySelector(root+' [data-sd="eskom-register"]')) throw new Error('Expected one issue list and four metrics');
       const count = () => document.querySelectorAll(root+' .sd-row').length;
       const all = count();
-      const labels = ['Total issues', 'Unresolved', 'Resolved', 'Eskom unresolved 72+ hours'];
+      const labels = ['Total escalations', 'Unresolved', 'Resolved', 'Awaiting Kevin'];
       const metrics = Object.fromEntries([...document.querySelectorAll(root+' .sd-register-metrics div')]
         .map(row => [row.querySelector('dt').textContent, Number(row.querySelector('dd').textContent)]));
       for (const [i, value] of ['all','unresolved','resolved','eskom'].entries()) {
@@ -358,8 +358,8 @@ export const SCENARIOS = {
       const names = [...document.querySelectorAll(root+' .sd-row')].map(row => row.textContent);
       if (names.some(name => name.includes('Synthetic eskom restored'))) throw new Error('Resolved Eskom issue entered overdue filter');
       const requested = new URL(location.href).searchParams.has('guided');
-      if (requested && !['review','later','none'].every(label => names.some(name => name.includes('Synthetic eskom '+label)))) {
-        throw new Error('Expected all corresponding unresolved Eskom issues');
+      if (requested && (!names.some(name => name.includes('Synthetic eskom review')) || ['later','none'].some(label => names.some(name => name.includes('Synthetic eskom '+label))))) {
+        throw new Error('Only submitted escalations should appear in the awaiting filter');
       }
       return {issues:all, filters:true, metrics};` },
   'service-linked-detail-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
@@ -715,6 +715,9 @@ SCENARIOS['service-eskom-complete-later-phone'] = {
     await expect('.sd-message', 'Issue recorded');
     const details = await waitFor(root + ' [data-form="issue-eskom-details"]');
     if (!details.elements.reference || !details.elements.meter) throw new Error('Missing fields were not identified');
+    await expect('.sd-detail-grid','cannot be escalated until all required information is complete');
+    await expect('.sd-detail-grid','Contact Eskom on WhatsApp');
+    await expect('.sd-detail-grid','Ask the affected customer');
     if (!document.querySelector(root + ' .sd-restoration-check')) throw new Error('Restoration check missing');
     set(details, 'reference', 'FICTIONAL-LATER-' + Date.now());
     details.requestSubmit();
@@ -728,15 +731,16 @@ SCENARIOS['service-eskom-readiness-desktop'] = {
     const filter = await waitFor('#sd-issue-filter');
     filter.value = 'eskom';
     filter.dispatchEvent(new Event('change',{bubbles:true}));
-    for (const label of ['Missing information', 'Ready for escalation', 'Escalation requested', 'Actioned · unresolved']) {
-      await expect('.sd-case-list',label);
-    }
-    const incomplete = [...document.querySelectorAll(root + ' .sd-row')].find(row => row.textContent.includes('Synthetic Eskom incomplete'));
-    if (!incomplete?.textContent.includes('Missing information')) throw new Error('Incomplete issue missing from Kevin’s overdue list');
-    incomplete.click();
-    await expect('.sd-details','FICTIONAL-LATER-');
-    await expect('.sd-detail-grid','Customer meter number');
-    return {fourReadinessStates:true, leaderHasRecordedDetails:true};`
+    filter.value = 'all';
+    filter.dispatchEvent(new Event('change',{bubbles:true}));
+    const rows = [...document.querySelectorAll(root + ' .sd-row')];
+    if (rows.some(row => /Synthetic Eskom incomplete|Synthetic eskom (none|later|restored)/i.test(row.textContent))) throw new Error('An unsubmitted issue entered Kevin’s queue');
+    const ready = rows.find(row => row.textContent.includes('Synthetic eskom review') && /Escalation requested|Actioned/.test(row.textContent));
+    if (!ready) throw new Error('Complete confirmed escalation missing from Kevin’s queue');
+    ready.click();
+    await expect('.sd-details','12345678901');
+    await expect('.sd-details','Eskom reference');
+    return {unsubmittedExcluded:true, leaderHasRecordedDetails:true};`
 };
 
 function pinAndExport(role, pin, ready, buttons) {

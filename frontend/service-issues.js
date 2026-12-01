@@ -10,6 +10,15 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
   const eskomLabels = {reported_at:'Original WhatsApp reporting date and time', reference:'Eskom reference number',
     meter:'Customer meter number', area:'Affected area', ward:'Ward', municipality:'Municipality', description:'Brief fault description'};
   const eskomMissing = row => row.eskom_missing || [];
+  const eskomAdvice = {
+    reported_at:'Check the original Eskom WhatsApp conversation for the date and time. Update the issue to record it.',
+    reference:'Contact Eskom on WhatsApp and obtain the fault reference number.',
+    meter:'Ask the affected customer for their electricity meter number, or check their electricity bill or prepaid receipt.',
+    area:'Confirm the affected street, village or area with the resident.',
+    ward:'Confirm the ward with the constituency office if you are unsure.',
+    municipality:'Confirm which municipality the affected area falls within. Ask the constituency office if unsure.',
+    description:'Ask the resident what is affected and briefly describe the fault.',
+  };
   const dateInput = value => new Date(new Date(value).getTime() + 7200000).toISOString().slice(0, 16);
   const dateValue = value => value ? `${value}:00+02:00` : null;
   const options = (items, value) => Object.entries(items).map(([key, label]) =>
@@ -141,7 +150,9 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     if (ctx.leader) {
       const queue = await json(ctx, '/escalations');
       const linked = new Map(queue.requests.filter(row => row.issue_id).map(row => [row.issue_id, row]));
-      rows = rows.map(row => ({...row, escalation:linked.get(row.id)}));
+      // Kevin's action queue contains only submitted, validated escalations.
+      // The underlying issue register and aggregate reports remain intact.
+      rows = rows.filter(row => linked.has(row.id)).map(row => ({...row, escalation:linked.get(row.id)}));
       const issueIds = new Set(rows.map(row => row.id));
       rows.push(...queue.requests.filter(row => !issueIds.has(row.issue_id)).map(row => ({
         ...row, supply:'eskom', service:'electricity', legacy:true,
@@ -159,30 +170,30 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
 
   function renderList(ctx, restoreFocus = false) {
     const all = ctx.issueRows;
-    const filters = {all:'All issues', unresolved:'Unresolved', resolved:'Resolved', eskom:'Eskom unresolved 72+ hours'};
+    const filters = {all:'All escalations', unresolved:'Unresolved', resolved:'Resolved', eskom:'Awaiting Kevin'};
     const filter = ctx.issueFilter || 'all';
     const rows = all.filter(row => ({
-      all: true, unresolved: !row.resolved_at, resolved: Boolean(row.resolved_at), eskom: overdue(row),
+      all: true, unresolved: !row.resolved_at, resolved: Boolean(row.resolved_at), eskom: !row.resolved_at && row.escalation?.status === 'new',
     })[filter]);
     const metrics = ctx.leader ? [
-      ['Total issues', all.length], ['Unresolved', all.filter(row => !row.resolved_at).length],
-      ['Resolved', all.filter(row => row.resolved_at).length], ['Eskom unresolved 72+ hours', all.filter(row => overdue(row)).length],
+      ['Total escalations', all.length], ['Unresolved', all.filter(row => !row.resolved_at).length],
+      ['Resolved', all.filter(row => row.resolved_at).length], ['Awaiting Kevin', all.filter(row => !row.resolved_at && row.escalation?.status === 'new').length],
     ] : [];
     const state = row => !ctx.leader && checkDue(row) ? 'Check if power is back' : row.resolved_at ? 'Resolved' : row.escalation?.status === 'new' ? 'Escalation requested' :
-      row.escalation?.status === 'actioned' ? 'Actioned · unresolved' : ctx.leader && overdue(row) ?
-        (eskomMissing(row).length || row.hazard || row.channel && row.channel !== 'whatsapp' ? 'Missing information' : 'Ready for escalation') :
+      row.escalation?.status === 'actioned' ? 'Actioned · unresolved' :
+      !ctx.leader && row.reported_at && eskomMissing(row).length ? 'Missing information' :
       row.eskom_report_pending ? 'Incomplete Eskom report' : row.reported_at ? 'Unresolved' : 'Not yet reported';
-    draw(ctx, 'Service Delivery', ctx.leader ? '' : 'Keep a record of faults and follow-ups.',
+    draw(ctx, 'Service Delivery', ctx.leader ? 'Only confirmed, complete Eskom escalation requests appear here.' : 'Keep a record of faults and follow-ups.',
       `${metrics.length ? `<dl class="sd-kpis sd-register-metrics">${metrics.map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>` : ''}
       ${!ctx.leader && rows.some(row => checkDue(row)) ? '<p class="sd-guidance">Open an Eskom issue marked “Check if power is back” to record an update.</p>' : ''}
-      <section class="sd-panel sd-case-list"><h2>${ctx.leader ? 'All issues' : 'Recorded issues'}</h2>
-      ${ctx.leader ? `<div class="field"><label for="sd-issue-filter">Show issues</label><select id="sd-issue-filter">${options(filters, filter)}</select></div>
-      <p role="status">${rows.length} ${rows.length === 1 ? 'issue' : 'issues'}</p>` : ''}
+      <section class="sd-panel sd-case-list"><h2>${ctx.leader ? 'Eskom escalation queue' : 'Recorded issues'}</h2>
+      ${ctx.leader ? `<div class="field"><label for="sd-issue-filter">Show escalations</label><select id="sd-issue-filter">${options(filters, filter)}</select></div>
+      <p role="status">${rows.length} ${rows.length === 1 ? 'escalation' : 'escalations'}</p>` : ''}
       ${rows.length ? `<ul>${rows.map(row => `<li><button type="button" class="sd-row" data-sd="${row.legacy ? 'detail' : 'issue-detail'}" data-value="${escape(row.id)}">
       <span class="sd-service-mark" aria-hidden="true">${kind(row)[0]}</span>
       <span class="sd-row-main"><strong>${escape(row.area || 'Affected area still needed')}</strong><span>${escape([kind(row), row.ward, row.municipality, ctx.leader && row.owner_name].filter(Boolean).join(' · '))}</span></span>
       <span class="sd-badge sd-${row.resolved_at ? 'resolved' : overdue(row) || row.escalation?.status === 'new' ? 'new' : 'actioned'}">${state(row)}</span></button></li>`).join('')}</ul>`
-      : `<p>${filter === 'all' ? 'No issues recorded yet.' : 'No issues match this filter.'}</p>`}</section>`, ctx.leader ? '' : action('issue-new', 'Record an issue', 'primary'));
+      : `<p>${filter === 'all' ? (ctx.leader ? 'No escalations submitted yet.' : 'No issues recorded yet.') : 'No escalations match this filter.'}</p>`}</section>`, ctx.leader ? '' : action('issue-new', 'Record an issue', 'primary'));
     if (restoreFocus) ctx.root.querySelector('#sd-issue-filter').focus();
   }
 
@@ -201,6 +212,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
     if (!checkDue(row)) return '';
     return `<section class="sd-panel sd-restoration-check">
       <h2>Is the electricity back on?</h2><p>${escape(row.area || 'Affected area still needed')}</p>
+      ${!row.escalation ? '<p>Check with the affected resident before asking Kevin to intervene. If the fault is still unresolved, all required details must be completed first.</p>' : ''}
       <div class="sd-guide-choices">
         ${action('issue-check', 'Yes — Mark resolved', 'primary', 'data-value="restored"')}
         ${!row.escalation ? action('issue-review', 'No — Request Kevin’s review') : '<p>Kevin already has this request.</p>'}
@@ -219,7 +231,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       ${key === 'description' ? '<textarea id="sd-complete-description" name="description" rows="2" maxlength="1200"></textarea>' :
         `<input id="sd-complete-${key}" name="${key}" maxlength="${key === 'meter' ? 120 : 160}">`}</div>`;
     return `<section class="sd-panel"><h2>${missing.length ? 'Missing information' : 'Eskom escalation'}</h2>
-      ${missing.length ? `<ul>${missing.map(key => `<li>${eskomLabels[key]}</li>`).join('')}</ul>` : ''}
+      ${missing.length ? `<p>This issue cannot be escalated until all required information is complete.</p><ul>${missing.map(key => `<li><strong>${eskomLabels[key]}</strong> — ${eskomAdvice[key]}</li>`).join('')}</ul>${missing.includes('reference') ? '<p><a href="https://wa.me/27860037566" target="_blank" rel="noopener noreferrer">Contact Eskom on WhatsApp · 0860 037 566</a></p>' : ''}` : ''}
       ${eligible && Date.now() < eligible ? `<p>Available from ${escape(stamp(eligible))} if still unresolved.</p>` : ''}
       ${leader && !missing.length && eligible && Date.now() >= eligible ? '<p>Ready for escalation</p>' : ''}
       ${!leader && row.reported_at && missing.length ? `
@@ -245,7 +257,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
         <div class="sd-case-heading"><h2>Issue details</h2><span class="sd-badge">${badge}</span></div>
         ${row.description ? `<p class="sd-description">${escape(row.description)}</p>` : ''}
         <dl class="sd-details">${facts.filter(([,value]) => value).map(([label,value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-        ${!ctx.leader && !row.reported_at ? action('issue-edit','Update issue','outline') : ''}
+        ${!ctx.leader && !row.reported_at ? `${guidance(row.service, row.supply)}<p>Report the fault to the responsible authority first, then update this issue with the original reporting details.</p>${action('issue-edit','Update issue','outline')}` : ''}
       </section>
       ${eskomReadiness(row, ctx.leader, ctx.showIssueReview)}
       ${ctx.leader && ctx.detail ? `<section class="sd-panel"><h2>Eskom escalation</h2>${statusForm(ctx.detail)}
@@ -284,7 +296,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       const details = Object.fromEntries(eskomMissing(ctx.issue).map(key => [key, value(key)]));
       if (!Object.values(details).some(Boolean)) throw new Error('Enter at least one missing detail.');
       const saved = await json(ctx, `${issuePath(id)}/eskom-details`, 'POST', {version, ...details});
-      if (name === 'issue-escalate' && !eskomMissing(saved).length) {
+      if (name === 'issue-escalate' && ctx.showIssueReview && checkDue(saved) && !eskomMissing(saved).length) {
         await json(ctx, `${issuePath(id)}/escalate`, 'POST', {});
         return getIssue(ctx, id, 'Request recorded for Kevin.');
       }
@@ -352,6 +364,7 @@ window.createServiceIssues = function ({escape, action, draw, stamp, json, notif
       }
       case 'issue-review': {
         const row = ctx.issue;
+        if (!checkDue(row) || row.escalation) throw new Error('Check restoration after the 72-hour waiting period before requesting review.');
         if (!eskomMissing(row).length) {
           await json(ctx, `${issuePath(row.id)}/escalate`, 'POST', {});
           return getIssue(ctx, row.id, 'Request recorded for Kevin.');
