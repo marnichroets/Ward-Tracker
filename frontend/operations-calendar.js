@@ -50,8 +50,9 @@
       <div class="op-controls">
         <div class="op-modes" role="group" aria-label="Calendar view">${['day', 'week', 'month'].map((mode) =>
           button('mode', labelStatus(mode), `data-value="${mode}" aria-pressed="${state.mode === mode}"`)).join('')}</div>
-        <div class="op-navigation">${button('prev', '‹', 'aria-label="Previous period"')}${button('today', 'Today')}
-          ${button('next', '›', 'aria-label="Next period"')}<div class="field"><label for="op-date">Date</label>
+        <div class="op-navigation"><div class="op-period-nav" role="group" aria-label="Navigate calendar">
+          ${button('prev', '← Previous ' + state.mode, 'aria-label="Previous ' + state.mode + '"')}${button('today', 'Today')}
+          ${button('next', 'Next ' + state.mode + ' →', 'aria-label="Next ' + state.mode + '"')}</div><div class="field"><label for="op-date">Date</label>
           <input type="date" id="op-date" value="${escape(state.day)}"></div>${button('refresh', 'Refresh', '', 'link')}</div>
       </div>
       <div class="op-filters"><div class="field"><label for="op-kind">Event type</label>

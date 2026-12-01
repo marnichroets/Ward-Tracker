@@ -417,6 +417,31 @@ export const SCENARIOS = {
       if(slides!==8 || document.querySelector('#meetingPreview .sd-meeting-summary')) throw new Error('Prepare Meeting must remain activity-only');
       return {activityOnly:true,slides};` },
   'service-submit-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:serviceReportingFlow('water','bulk',-1,true)},
+  'calendar-navigation-desktop': {vp:DESKTOP, login:leaderLogin, hash:'#leader', waitFor:'#leaderKpis .leader-kpi', actions: operationsLeader + `
+    const navigate = async (key, expected, label) => {
+      const button = await waitFor('[data-cal="'+key+'"]');
+      if (!button.textContent.includes(label)) throw new Error('Navigation label not clear: '+button.textContent);
+      button.click();
+      await waitFor('#op-content .op-period');
+      if (document.getElementById('op-date').value !== expected) throw new Error('Expected '+expected+' but got '+document.getElementById('op-date').value);
+    };
+    let field = document.getElementById('op-date');
+    field.value = '2026-12-01';
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+    await waitFor('#op-content .op-period');
+    await navigate('prev','2026-11-01','Previous month');
+    await navigate('next','2026-12-01','Next month');
+    await navigate('next','2027-01-01','Next month');
+    await navigate('prev','2026-12-01','Previous month');
+    (await waitFor('[data-cal="mode"][data-value="week"]')).click();
+    await waitFor('#op-content .op-period');
+    await navigate('prev','2026-11-24','Previous week');
+    await navigate('next','2026-12-01','Next week');
+    (await waitFor('[data-cal="mode"][data-value="day"]')).click();
+    await waitFor('#op-content .op-period');
+    await navigate('prev','2026-11-30','Previous day');
+    await navigate('next','2026-12-01','Next day');
+    return {month:true,week:true,day:true,yearBoundary:true};` },
   'calendar-desktop': { vp: DESKTOP, login: leaderLogin, hash: '#leader', waitFor: '#leaderKpis .leader-kpi',
     actions: operationsLeader + `
       const tiles = document.querySelectorAll('.op-cell').length;
@@ -801,6 +826,7 @@ for (const [role, pin, ready, buttons] of [
 SCENARIOS['service-guided-details-desktop'] = {...SCENARIOS['service-guided-details-phone'], vp:DESKTOP};
 SCENARIOS['service-guided-dashboard-desktop'] = {...SCENARIOS['service-dashboard-desktop'], path:'/?guided'};
 SCENARIOS['service-guided-dashboard-phone'] = {...SCENARIOS['service-guided-dashboard-desktop'], vp:PHONE};
+SCENARIOS['calendar-navigation-phone'] = {...SCENARIOS['calendar-navigation-desktop'], vp:PHONE};
 SCENARIOS['service-assistant-desktop'] = {...SCENARIOS['service-assistant-phone'], vp:DESKTOP};
 SCENARIOS['pho-secure-auth-desktop'] = {...SCENARIOS['pho-dedicated-phone'], vp:DESKTOP};
 SCENARIOS['pho-demo-phone'] = {...SCENARIOS['pho-demo-desktop'], vp:PHONE};

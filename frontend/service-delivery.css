@@ -342,3 +342,8 @@
 .sd-next-step .sd-guide-choices .btn{width:100%;min-height:52px;text-align:center;white-space:normal}
 .sd-removal h2{font-size:15px}.sd-removal .btn{color:#892626}
 #serviceCouncillorMount .sd-next-step + .sd-panel{margin-bottom:16px}
+
+/* Explicit calendar navigation, with a full-width control row on phones. */
+.op-period-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.op-period-nav .btn{min-height:48px;white-space:normal;text-align:center}
+@media(max-width:680px){.op-period-nav{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:100%;gap:6px}.op-period-nav .btn{width:100%;padding:10px 8px;font-size:13px;min-height:48px}}

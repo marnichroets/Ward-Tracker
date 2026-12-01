@@ -20,6 +20,8 @@ EXPECTED_SCREENS = {
     "service-assistant-phone": "screenServiceDelivery",
     "service-submit-phone": "screenServiceDelivery",
     "service-dashboard-desktop": "screenLeadership",
+    "calendar-navigation-desktop": "screenOperationsCalendar",
+    "calendar-navigation-phone": "screenOperationsCalendar",
     "service-eskom-complete-later-phone": "screenServiceDelivery",
     "service-remove-mistake-phone": "screenServiceDelivery",
     "service-eskom-unanswered-phone": "screenServiceDelivery",
