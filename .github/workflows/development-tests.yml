@@ -62,7 +62,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8765/ -o /dev/null
           node devtools/screenshot.mjs \
-            landing-phone landing-desktop release-no-pho-phone pho-dedicated-phone pho-dedicated-desktop inventory-executive-phone \
+            landing-phone landing-desktop release-no-pho-phone pho-demo-desktop pho-dedicated-phone pho-dedicated-desktop inventory-executive-phone \
             service-assistant-phone service-submit-phone service-dashboard-desktop service-meeting-desktop \
             leader-desktop leader-phone leader-small-phone leader-meeting-desktop leader-meeting-phone leader-reports-phone \
             candidate-home-phone candidate-home-small-phone candidate-home-large-phone leader-inventory-desktop candidate-add-phone candidate-offline-synced-phone \

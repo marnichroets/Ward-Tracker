@@ -161,7 +161,20 @@ export const SCENARIOS = {
   'release-no-pho-phone': {vp:PHONE, hash:'#pho', waitFor:'#screenWho.active #whoName',
     actions: `if (document.querySelector('#openProvincialDemo, #openProvincialLogin, #screenProvincialLogin.active, a[href="/pho"]')) throw new Error('PHO still exposed on the landing screen');
       return {entriesRemoved:true, directHashStaysOnLanding:true};` },
-  'pho-dedicated-phone': {vp:PHONE, path:'/pho', waitFor:'#screenProvincialLogin.active',
+  'pho-demo-desktop': {vp:DESKTOP, path:'/pho', waitFor:'#screenProvincialDashboard.active #phoPeriod',
+    login: `localStorage.setItem('phoViewerToken','old-session-placeholder');`,
+    actions: `const mount = document.getElementById('phoLiveContent');
+      if (!mount.textContent.includes('Fictional demonstration data') || !mount.textContent.includes('Example Municipality A')) throw new Error('Demo is not clearly labelled');
+      if (document.querySelector('#screenProvincialLogin.active') || getComputedStyle(document.getElementById('phoLogout')).display !== 'none') throw new Error('Demo shows sign-in controls');
+      const period = document.getElementById('phoPeriod');
+      const total = mount.querySelector('.pho-live-metric strong').textContent;
+      period.value = 'this_week';
+      period.dispatchEvent(new Event('change',{bubbles:true}));
+      document.getElementById('phoRefresh').click();
+      if (mount.querySelector('.pho-live-metric strong').textContent === total) throw new Error('Demo period did not change');
+      if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/'))) throw new Error('Public PHO demo made an API request');
+      return {fictionalData:true, noApiRequests:true, filters:true};` },
+  'pho-dedicated-phone': {vp:PHONE, path:'/pho?mode=secure', waitFor:'#screenProvincialLogin.active',
     actions: `const root = '#screenProvincialDashboard';` + serviceHelpers + `
       if (document.querySelector('.screen.active')?.id !== 'screenProvincialLogin' || document.querySelector('#phoLiveContent').children.length) throw new Error('PHO records visible before login');
       set(document.querySelector('#phoLoginForm'),'username','synthetic-viewer');
@@ -176,7 +189,7 @@ export const SCENARIOS = {
       await waitFor('#phoLiveContent:not([aria-busy]) #phoPeriod');
       if (document.activeElement.id !== 'phoPeriod' || document.getElementById('phoPeriod').value !== 'all') throw new Error('Period filter did not retain focus');
       return {authenticated:true, readOnly:true, period:'all'};` },
-  'pho-dedicated-desktop': {vp:DESKTOP, path:'/pho', hash:'#leader', waitFor:'#screenProvincialLogin.active',
+  'pho-dedicated-desktop': {vp:DESKTOP, path:'/pho?mode=secure', hash:'#leader', waitFor:'#screenProvincialLogin.active',
     actions: `if (location.pathname !== '/pho' || document.querySelector('#screenWho.active, #screenLeadership.active') || document.querySelector('#phoLiveContent').children.length) throw new Error('Dedicated sign-in did not take precedence');
       return {dedicatedSignIn:true, dashboardHidden:true};` },
   'candidate-keyboard-desktop': {vp:DESKTOP, hash:'', waitFor:'#whoName',
@@ -611,6 +624,7 @@ export const SCENARIOS = {
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 SCENARIOS['service-assistant-desktop'] = {...SCENARIOS['service-assistant-phone'], vp:DESKTOP};
+SCENARIOS['pho-demo-phone'] = {...SCENARIOS['pho-demo-desktop'], vp:PHONE};
 
 async function cdpSession(wsUrl) {
   const ws = new WebSocket(wsUrl);

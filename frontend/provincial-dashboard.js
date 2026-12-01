@@ -52,14 +52,14 @@
         ['Resolved', eskom.resolved]
       ].map(([label, value]) => `<div><span>${esc(label)}</span><strong>${fmt(value)}</strong></div>`).join('');
 
-      return `<div class='pho-live-toolbar'><div><span class='pho-live-eyebrow'>Read-only constituency overview</span><p>${esc(data.scope && data.scope.notice || 'Constituency data only. Not provincial totals.')}</p></div><div class='pho-live-controls'><label for='phoPeriod'>Reporting period</label><select id='phoPeriod'><option value='this_week'>This week</option><option value='last_week'>Last week</option><option value='last_4_weeks'>Last 4 weeks</option><option value='last_6_weeks'>Last 6 weeks</option><option value='all'>All recorded data</option></select><button type='button' class='btn outline' id='phoRefresh'>Refresh</button></div></div>` +
+      return `<div class='pho-live-toolbar'><div><span class='pho-live-eyebrow'>${data.demonstration ? 'Fictional demonstration data' : 'Read-only constituency overview'}</span><p>${esc(data.scope && data.scope.notice || 'Constituency data only. Not provincial totals.')}</p></div><div class='pho-live-controls'><label for='phoPeriod'>Reporting period</label><select id='phoPeriod'><option value='this_week'>This week</option><option value='last_week'>Last week</option><option value='last_4_weeks'>Last 4 weeks</option><option value='last_6_weeks'>Last 6 weeks</option><option value='all'>All recorded data</option></select><button type='button' class='btn outline' id='phoRefresh'>Refresh</button></div></div>` +
         `<section class='pho-live-metrics'>${metrics}</section>` +
         `<section class='pho-live-grid'><article class='pho-live-panel pho-live-trend'><header><div><h2>Activity trend</h2><p>Recorded activities by week</p></div></header>${trendHtml}</article>` +
         `<article class='pho-live-panel'><header><div><h2>Activity mix</h2><p>Types of activity in the selected period</p></div></header>${mixHtml}</article></section>` +
         `<section class='pho-live-panel'><header><div><h2>Municipality overview</h2><p>Aggregate reporting only</p></div></header><div class='pho-live-municipalities'>${municipalityHtml}</div></section>` +
         `<section class='pho-live-grid'><article class='pho-live-panel'><header><div><h2>Service Delivery</h2><p>Lifetime totals across all recorded faults. Period filter applies to activities only.</p></div></header><div class='pho-live-counts'>${issueHtml}</div></article>` +
         `<article class='pho-live-panel'><header><div><h2>Eskom escalations</h2><p>Lifetime totals across all recorded escalation requests.</p></div></header><div class='pho-live-counts'>${eskomHtml}</div></article></section>` +
-        `<p class='pho-live-footer'>No individual councillor records, resident details, meter numbers or report references are displayed. Updated <time id='phoUpdated'></time>.</p>`;
+        (data.demonstration ? '' : `<p class='pho-live-footer'>No individual councillor records, resident details, meter numbers or report references are displayed. Updated <time id='phoUpdated'></time>.</p>`);
     }
 
     return {render};
@@ -69,9 +69,67 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = {createPhoDashboard};
   if (!root.document || root.location.pathname !== '/pho') return;
 
+  const dashboard = createPhoDashboard(root.escapeHtml);
+
+  function renderDashboard(data, preset, load) {
+    const mount = root.document.getElementById('phoLiveContent');
+    const focus = mount.contains(root.document.activeElement) ? root.document.activeElement.id : '';
+    mount.innerHTML = dashboard.render(data);
+    const period = root.document.getElementById('phoPeriod');
+    period.value = preset;
+    period.addEventListener('change', () => load(period.value));
+    root.document.getElementById('phoRefresh').addEventListener('click', () => load(period.value));
+    if (focus) root.document.getElementById(focus)?.focus();
+  }
+
+  function fictionalOverview(preset) {
+    const weeks = [
+      [11,3], [16,5], [14,4], [19,6], [21,8], [13,4],
+    ].map(([total_activities,total_canvassing], index) => ({
+      label: `Example week ${index + 1}`, total_activities, total_canvassing,
+    }));
+    const selections = {
+      this_week: weeks.slice(-1), last_week: weeks.slice(-2,-1),
+      last_4_weeks: weeks.slice(-4), last_6_weeks: weeks, all: weeks,
+    };
+    const trend = selections[preset];
+    const total = trend.reduce((sum, row) => sum + row.total_activities, 0);
+    const canvassing = trend.reduce((sum, row) => sum + row.total_canvassing, 0);
+    const outreach = total - canvassing;
+    const captured = Math.floor(total * 0.8);
+    return {
+      demonstration: true,
+      scope: {notice:'All figures, places and reporting activity on this page are fictional.'},
+      period: {label: trend.length === 1 ? trend[0].label : `${trend[0].label} to ${trend.at(-1).label}`},
+      kpis: {total_activities:total, councillors_reporting:9, councillors_expected:12, wards_active:7, wards_total:10},
+      capture_summary: {captured, awaiting_due:total-captured, captured_percent_of_due:Math.round(captured/total*100)},
+      operational_trend: trend,
+      activity_mix: [['Canvassing', canvassing], ['Community outreach', outreach]].map(([activity,activities]) => ({
+        activity, activities, percent:Math.round(activities/total*100),
+      })),
+      municipality_summary: [
+        {municipality:'Example Municipality A', activities:Math.ceil(total/2), canvassing:Math.ceil(canvassing/2), wards_active:4, wards_total:5, councillors_reporting:5, councillors_expected:6},
+        {municipality:'Example Municipality B', activities:Math.floor(total/2), canvassing:Math.floor(canvassing/2), wards_active:3, wards_total:5, councillors_reporting:4, councillors_expected:6},
+      ],
+      service_issues: {captured:14, reported:12, verified:8, outstanding:5, resolved:7},
+      eskom_escalations: {total:4, new:1, actioned:1, outstanding:2, resolved:2},
+    };
+  }
+
+  // The public demo exits here, before session storage or any live API call.
+  if (new URLSearchParams(root.location.search).get('mode') !== 'secure') {
+    const showDemo = preset => renderDashboard(fictionalOverview(preset), preset, showDemo);
+    root.document.getElementById('phoLogout').hidden = true;
+    const title = root.document.getElementById('phoDashboardTitle');
+    title.textContent = 'Constituency overview demo';
+    root.show('screenProvincialDashboard');
+    showDemo('last_4_weeks');
+    title.focus();
+    return;
+  }
+
   const tokenKey = 'phoViewerToken';
   let token = root.localStorage.getItem(tokenKey) || '';
-  const dashboard = createPhoDashboard(root.escapeHtml);
   const loginForm = root.document.getElementById('phoLoginForm');
 
   function showLogin(message) {
@@ -101,14 +159,8 @@
       if (root.WARD_TRACKER_CONFIG?.environment === 'local-synthetic') {
         data.scope = {...data.scope, notice: 'Synthetic constituency records for local testing.'};
       }
-      const restoreFocus = focusedControl && root.document.activeElement.id === focusedControl;
-      mount.innerHTML = dashboard.render(data);
-      const period = root.document.getElementById('phoPeriod');
-      period.value = preset || 'last_4_weeks';
-      period.addEventListener('change', () => loadDashboard(period.value));
-      root.document.getElementById('phoRefresh').addEventListener('click', () => loadDashboard(period.value));
+      renderDashboard(data, preset || 'last_4_weeks', loadDashboard);
       root.document.getElementById('phoUpdated').textContent = new Date().toLocaleString('en-ZA', {hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short'});
-      if (restoreFocus) root.document.getElementById(focusedControl)?.focus();
     } catch (error) {
       if (error.status === 401) {
         token = '';
