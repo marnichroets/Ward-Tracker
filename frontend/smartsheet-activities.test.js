@@ -9,6 +9,8 @@ assert.strictEqual(seen.size, ACTIVITY_OPTIONS.length, 'activity labels should n
 assert.ok(ACTIVITY_OPTIONS.includes('House Meeting'));
 assert.ok(ACTIVITY_OPTIONS.includes('Street Meeting'));
 assert.ok(ACTIVITY_OPTIONS.includes('Blue Wave'));
+assert.ok(CANONICAL_ACTIVITY_OPTIONS.includes('Councillor / Committee'), 'Councillors must be able to log Councillor / Committee as a standard activity');
+assert.notStrictEqual('Councillor / Committee', OTHER_OPTION, 'Councillor / Committee must not require the custom Other field');
 assert.strictEqual(CATEGORIES.CANVASSING, 'CANVASSING');
 assert.strictEqual(CATEGORIES.PUBLIC_STREET_MEETING, 'PUBLIC_STREET_MEETING');
 assert.strictEqual(CATEGORIES.PRESENCE, 'PRESENCE');
@@ -124,6 +126,11 @@ activitySelect = new FakeSelect();
 populateActivitySelect('House Meeting');
 assert.strictEqual(activitySelect.value, 'House Meeting', 'a normal activity must still populate/select exactly as before');
 assert.notStrictEqual(activitySelect.value, OTHER_OPTION);
+activitySelect = new FakeSelect();
+populateActivitySelect('Councillor / Committee');
+assert.strictEqual(activitySelect.value, 'Councillor / Committee', 'new activity is available and selectable from the actual candidate dropdown');
+assert.notStrictEqual(activitySelect.value, OTHER_OPTION, 'standard selection must not open Other workflow');
+
 
 // --- showOtherActivityField() / hideOtherActivityField(): reveal for Other, hidden for normal activities ---
 const fieldFns = new Function(
