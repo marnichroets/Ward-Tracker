@@ -194,7 +194,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       let activeCampaign = ${JSON.stringify(activeCampaign)};
       let editingOriginalEntry = ${JSON.stringify(editingOriginalEntry)};
       let addReturnTo = ${JSON.stringify(returnTo)};
-      const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15';
+      const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15', LAST_WEEK_KEY = '2026-11-01';
       ${weekNameSrc}
       function $(id){ return elements[id]; }
       ${escapeHtmlSrc}
@@ -319,7 +319,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       let activeCampaign = null;
       let evidencePhotos = ${JSON.stringify(photos)};
       let selectedWeekKey = ${JSON.stringify(weekKey)};
-      const CURRENT_WEEK_KEY = '2026-08-30', NEXT_WEEK_KEY = '2026-09-06';
+      const CURRENT_WEEK_KEY = '2026-08-30', NEXT_WEEK_KEY = '2026-09-06', LAST_WEEK_KEY = '2026-08-23';
       let pendingSaveFeedback = null;
       function renderWeekWarning(){ calls.push({fn:'renderWeekWarning'}); }
       ${candidateWeekKeyForDateSrc}
@@ -471,6 +471,13 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
     assert.strictEqual(land.view, 'list', 'after saving, the candidate lands on the week list');
     assert.deepStrictEqual(land.feedback, { weekKey: '2026-08-30', date: '2026-09-03', pending: false, edited: false, id: 'srv-1' });
 
+    // Late submissions keep the actual previous week's date and reporting key.
+    ({ promise, calls } = buildHarness({ fields: Object.assign({ fDate: { value: '2026-08-27' } }, venue), personWard: 'Ward 13', photos: [], weekKey: '2026-08-23' }));
+    await promise;
+    post = calls.find(c => c.fn === 'api' && c.path === '/api/entries');
+    assert.deepStrictEqual([post.opts.week_key, post.opts.day, post.opts.activity_date], ['2026-08-23', 'thu', '2026-08-27']);
+    assert.strictEqual(calls.find(c=>c.fn==='loadMyWeek').selectedWeekKey,'2026-08-23');
+
     // Next week: saved under next week's key, and the list shown is next week's.
     ({ promise, calls } = buildHarness({ fields: Object.assign({ fDate: { value: '2026-09-08' } }, venue), personWard: 'Ward 13', photos: [], weekKey: '2026-09-06' }));
     await promise;
@@ -521,7 +528,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
     ({ promise, calls, elements } = buildHarness({ fields: Object.assign({ fDate: { value: '2026-09-20' } }, venue), personWard: 'Ward 13', photos: [] }));
     await promise;
     assert.ok(!calls.some(c => c.fn === 'api'));
-    assert.strictEqual(elements.addStatus.textContent, 'Please choose a date in this week or next week.');
+    assert.strictEqual(elements.addStatus.textContent, 'Please choose a date in last week, this week or next week.');
 
     // Offline: queued on the phone, and the confirmation says so — it must
     // not claim the activity reached the server.

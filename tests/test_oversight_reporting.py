@@ -56,3 +56,27 @@ def test_oversight_submit_validate_and_export_api(app):
     assert edited.status_code == 200, edited.text
     assert edited.json()["oversight_findings"] == "Fictional observations"
     assert client.get(url, headers=bearer(main.make_admin_token())).status_code == 200
+
+
+def test_previous_week_activity_and_oversight_are_reported_in_original_week(app):
+    from datetime import timedelta
+    client, people, store = app
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]), "municipality": "Amahlathi", "actual_ward": "Ward 4"}
+    main.roster_col.docs[0] = person
+    day = reporting_week_start(current_week_key()) - timedelta(days=7)
+    wk, weekday = week_key_and_day_for_date(day)
+    body = dict(person_id=person["name_slug"], name=person["name"], ward="Ward 4", day=weekday, type="Oversight", type_display="Oversight", notes="Previous week fictional oversight", oversight_status="completed", week_key=wk, week_label=format_week_label(wk), activity_date=day.isoformat(), start_time="10:00", venue="Fictional clinic")
+    response = client.post("/api/entries", json=body)
+    assert response.status_code == 200, response.text
+    ordinary = {**body, "type":"Door to Door", "type_display":"Door to Door", "oversight_status":None, "notes":"Previous week fictional activity", "end_time":"11:00", "venue":"Fictional hall"}
+    response = client.post("/api/entries", json=ordinary)
+    assert response.status_code == 200, response.text
+    listed = client.get("/api/entries", params={"person_id":body["person_id"],"week_key":wk}).json()
+    assert len(listed)==2
+    assert all(entry["activity_date"] == day.isoformat() for entry in listed)
+    pdf = client.get("/api/reports/oversight.pdf?week_key="+wk, headers=bearer(main.make_admin_token()))
+    assert pdf.status_code == 200
+    assert body["notes"] in " ".join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+    older = day - timedelta(days=7)
+    old_wk, old_day = week_key_and_day_for_date(older)
+    assert client.post("/api/entries", json={**body,"activity_date":older.isoformat(),"week_key":old_wk,"day":old_day}).status_code == 400

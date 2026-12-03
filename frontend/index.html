@@ -165,7 +165,7 @@
   /* Wide screens: both weeks side by side (forms stay one readable column). */
   .wrap.candwide{max-width:960px;}
   @media (min-width:860px){
-    .candwide .weekpanels{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
+    .candwide .weekpanels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;}
     .candwide .weekpanel{margin-bottom:0;}
     .candwide .homecampaigns{margin-top:24px;}
   }
@@ -1043,6 +1043,21 @@
       <div class="wp-actions">
         <button type="button" class="btn primary" id="addNextWeekBtn">+ Plan next week</button>
         <button type="button" class="btn outline" id="reviewNextWeekBtn">Review plan</button>
+      </div>
+    </section>
+    <section class="weekpanel last" id="weekPanelLast" data-week="last" aria-labelledby="lastWeekLabel">
+      <div class="wp-head">
+        <div>
+          <div class="wp-label" id="lastWeekLabel">Last week</div>
+          <div class="wp-range" id="lastWeekRange"></div>
+        </div>
+        <div class="wp-count" id="lastWeekCount" aria-hidden="true">–</div>
+      </div>
+      <div class="wp-days" id="lastWeekDays" aria-hidden="true"></div>
+      <div class="wp-status" id="lastWeekStatus">Loading…</div>
+      <div class="wp-actions">
+        <button type="button" class="btn primary" id="addLastWeekBtn">+ Add to last week</button>
+        <button type="button" class="btn outline" id="reviewLastWeekBtn">Review &amp; update</button>
       </div>
     </section>
     </div>
@@ -2061,6 +2076,7 @@ let pinMode = 'admin';
 let campaigns = [];
 let activeCampaign = null;
 const CURRENT_WEEK_KEY = WeekDates.currentWeekKey();
+const LAST_WEEK_KEY = WeekDates.previousWeekKey(CURRENT_WEEK_KEY);
 const NEXT_WEEK_KEY = WeekDates.nextWeekKey(CURRENT_WEEK_KEY);
 let selectedWeekKey = CURRENT_WEEK_KEY;
 // Candidate home: one panel per week. The ranges and the Saturday "plan by
@@ -2072,10 +2088,10 @@ let weekEntries = {};
 let addReturnTo = {view: 'overview', weekKey: CURRENT_WEEK_KEY};
 // Set by a successful save, shown once at the top of that week's list.
 let pendingSaveFeedback = null;
-// The only two weeks a candidate may write to (validate_candidate_week_key
+// The three weeks a candidate may write to (validate_candidate_week_key
 // in week_dates.py) — an activity's own date decides which one it is in.
 function candidateWeekKeyForDate(ymd){
-  return [CURRENT_WEEK_KEY, NEXT_WEEK_KEY].find(wk=>isDateInWeek(wk, ymd)) || null;
+  return [LAST_WEEK_KEY, CURRENT_WEEK_KEY, NEXT_WEEK_KEY].find(wk=>isDateInWeek(wk, ymd)) || null;
 }
 function weekCountText(n, weekKey){
   const next = weekKey === NEXT_WEEK_KEY;
@@ -2111,7 +2127,7 @@ function renderWeekPanel(prefix, weekKey, items, loadFailed){
     return `<div class="wp-day${n ? ' has' : ''}${ymd === today ? ' today' : ''}">${escapeHtml(DAY_LABELS[day])}<b>${WeekDates.dateFromYmd(ymd).getDate()}</b><i>${n || ''}</i></div>`;
   }).join('');
   // Nothing to review in an empty week: Add is then the one obvious action.
-  const review = $(prefix === 'thisWeek' ? 'reviewThisWeekBtn' : 'reviewNextWeekBtn');
+  const review = $(prefix === 'lastWeek' ? 'reviewLastWeekBtn' : prefix === 'thisWeek' ? 'reviewThisWeekBtn' : 'reviewNextWeekBtn');
   review.hidden = empty;
   review.parentElement.classList.toggle('single', empty);
 }
@@ -2366,6 +2382,7 @@ function reportWeekLabel(weekKey){
     : startText+' '+start.getFullYear()+' - '+endText+' '+end.getFullYear();
 }
 function weekName(weekKey){
+  if(weekKey===LAST_WEEK_KEY) return 'Last week';
   if(weekKey===CURRENT_WEEK_KEY) return 'This week';
   if(weekKey===NEXT_WEEK_KEY) return 'Next week';
   return 'Week';
@@ -2449,10 +2466,10 @@ function renderDayChips(){
     }
     return;
   }
-  // The picker spans both weeks the backend accepts, so a deliberate date in
+  // The picker spans the three weeks the backend accepts, so a deliberate date in
   // the other week stays possible — renderWeekWarning then makes the
   // candidate confirm it instead of it being saved under another week.
-  dateInput.min = weekStartYmd(CURRENT_WEEK_KEY);
+  dateInput.min = weekStartYmd(LAST_WEEK_KEY);
   dateInput.max = weekEndYmd(NEXT_WEEK_KEY);
   if(!candidateWeekKeyForDate(dateInput.value)){
     dateInput.value = defaultActivityDate();
@@ -2630,11 +2647,12 @@ async function loadMyWeek(view){
   if(listView) $('actList').innerHTML = '<div class="loading">Loading...</div>';
   showCandidateScreen(listView ? 'screenWeekList' : 'screenWeek');
 
-  let currentItems=[], nextItems=[], loadFailed=false;
+  let currentItems=[], nextItems=[], lastItems=[], loadFailed=false;
   try{
-    [currentItems, nextItems] = await Promise.all([
+    [currentItems, nextItems, lastItems] = await Promise.all([
       api(`/api/entries?person_id=${encodeURIComponent(personId)}&week_key=${encodeURIComponent(CURRENT_WEEK_KEY)}`),
-      api(`/api/entries?person_id=${encodeURIComponent(personId)}&week_key=${encodeURIComponent(NEXT_WEEK_KEY)}`)
+      api(`/api/entries?person_id=${encodeURIComponent(personId)}&week_key=${encodeURIComponent(NEXT_WEEK_KEY)}`),
+      api(`/api/entries?person_id=${encodeURIComponent(personId)}&week_key=${encodeURIComponent(LAST_WEEK_KEY)}`)
     ]);
   }catch(e){
     loadFailed = true;
@@ -2643,10 +2661,12 @@ async function loadMyWeek(view){
   const pendingAll = getPendingQueue().filter(p=>p.entry.person_id===personId);
   const currentMerged = mergeWithPending(currentItems, pendingAll.filter(p=>p.entry.week_key===CURRENT_WEEK_KEY));
   const nextMerged = mergeWithPending(nextItems, pendingAll.filter(p=>p.entry.week_key===NEXT_WEEK_KEY));
-  candidateKnownVenues = Array.from(new Set(currentMerged.concat(nextMerged).map(e=>String(e.venue || '').trim()).filter(Boolean)));
-  weekEntries = {[CURRENT_WEEK_KEY]: currentMerged, [NEXT_WEEK_KEY]: nextMerged, loadFailed};
+  const lastMerged = mergeWithPending(lastItems, pendingAll.filter(p=>p.entry.week_key===LAST_WEEK_KEY));
+  candidateKnownVenues = Array.from(new Set(currentMerged.concat(nextMerged, lastMerged).map(e=>String(e.venue || '').trim()).filter(Boolean)));
+  weekEntries = {[CURRENT_WEEK_KEY]: currentMerged, [NEXT_WEEK_KEY]: nextMerged, [LAST_WEEK_KEY]: lastMerged, loadFailed};
   renderWeekPanel('thisWeek', CURRENT_WEEK_KEY, currentMerged, loadFailed);
   renderWeekPanel('nextWeek', NEXT_WEEK_KEY, nextMerged, loadFailed);
+  renderWeekPanel('lastWeek', LAST_WEEK_KEY, lastMerged, loadFailed);
   renderWeekList();
 }
 function showCandidateScreen(id){
@@ -2661,7 +2681,7 @@ function renderWeekListHead(){
   $('listWeekName').textContent = weekName(selectedWeekKey);
   $('listWeekRange').textContent = WeekDates.weekLabelWithYear(selectedWeekKey);
   const any = (weekEntries[selectedWeekKey] || []).length > 0;
-  $('addBtn').textContent = next ? (any ? '+ Plan another for next week' : '+ Plan for next week') : (any ? '+ Add another to this week' : '+ Add to this week');
+  $('addBtn').textContent = next ? (any ? '+ Plan another for next week' : '+ Plan for next week') : (any ? '+ Add another to ' : '+ Add to ') + weekName(selectedWeekKey).toLowerCase();
 }
 // Activities of selectedWeekKey, in date/time order, plus the one-off
 // confirmation of what was just saved (and which week/day it landed on).
@@ -2723,6 +2743,7 @@ function showWeekStatus(ok,msg){
 $('listBackBtn').onclick = (e)=>{ e.preventDefault(); showCandidateScreen('screenWeek'); };
 $('reviewThisWeekBtn').onclick = ()=>{ selectedWeekKey = CURRENT_WEEK_KEY; renderWeekList(); showCandidateScreen('screenWeekList'); };
 $('reviewNextWeekBtn').onclick = ()=>{ selectedWeekKey = NEXT_WEEK_KEY; renderWeekList(); showCandidateScreen('screenWeekList'); };
+$('reviewLastWeekBtn').onclick = ()=>{ selectedWeekKey = LAST_WEEK_KEY; renderWeekList(); showCandidateScreen('screenWeekList'); };
 
 // Reflects the read-only ward context and the Back link's destination/label
 // on screenAdd — called from every entry point (new ordinary, new campaign,
@@ -2775,7 +2796,7 @@ function saveButtonLabel(){
   if(isOversightForm()) return editingKey || editingPendingLocalId ? "Save oversight changes" : "Save oversight visit";
   if(editingKey || editingPendingLocalId) return 'Save changes';
   if(activeCampaign) return 'Save campaign activity';
-  return selectedWeekKey === NEXT_WEEK_KEY ? 'Save to next week' : 'Save to this week';
+  return 'Save to ' + weekName(selectedWeekKey).toLowerCase();
 }
 function renderAddWeekBanner(){
   const editing = !!(editingKey || editingPendingLocalId);
@@ -2807,7 +2828,7 @@ function renderWeekWarning(){
   if(activeCampaign || !date || dateWeek === selectedWeekKey){ box.hidden = true; return; }
   const keepLabel = 'Choose a date ' + weekName(selectedWeekKey).toLowerCase();
   if(!dateWeek){
-    $('fWeekWarningText').innerHTML = `<strong>That date can't be used.</strong> Activities can only be added to this week (${escapeHtml(WeekDates.weekRangeLabel(CURRENT_WEEK_KEY))}) or next week (${escapeHtml(WeekDates.weekRangeLabel(NEXT_WEEK_KEY))}).`;
+    $('fWeekWarningText').innerHTML = `<strong>That date can't be used.</strong> Activities can only be added to last week, this week or next week (${escapeHtml(weekStartYmd(LAST_WEEK_KEY))} to ${escapeHtml(weekEndYmd(NEXT_WEEK_KEY))}).`;
     $('fWeekMoveBtn').hidden = true;
   } else {
     $('fWeekWarningText').innerHTML = `<strong>${escapeHtml(WeekDates.longDayLabel(date))} is in ${escapeHtml(weekName(dateWeek).toUpperCase())}</strong> (${escapeHtml(WeekDates.weekRangeLabel(dateWeek))}), but you are ${selectedWeekKey === NEXT_WEEK_KEY ? 'planning for' : 'adding to'} ${escapeHtml(weekName(selectedWeekKey).toLowerCase())}.`;
@@ -2892,6 +2913,7 @@ function openAddScreen(weekKey, returnView){
 $('addBtn').onclick = ()=>openAddScreen(selectedWeekKey, 'list');
 $('addThisWeekBtn').onclick = ()=>openAddScreen(CURRENT_WEEK_KEY, 'overview');
 $('addNextWeekBtn').onclick = ()=>openAddScreen(NEXT_WEEK_KEY, 'overview');
+$('addLastWeekBtn').onclick = ()=>openAddScreen(LAST_WEEK_KEY, 'overview');
 let oversightShortcut = false;
 function isOversightForm(){
   return !activeCampaign && ['oversight','oversight visit'].includes(($('fActivity')?.value || '').trim().toLowerCase());
@@ -3141,7 +3163,7 @@ $('saveBtn').onclick = async ()=>{
     return;
   }
   if(!dateWeekKey){
-    showAddStatus(false,'Please choose a date in this week or next week.', 'fDate');
+    showAddStatus(false,'Please choose a date in last week, this week or next week.', 'fDate');
     return;
   }
   if(dateWeekKey !== selectedWeekKey){

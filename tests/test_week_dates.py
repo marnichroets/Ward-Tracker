@@ -55,13 +55,17 @@ class WeekDateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalise_new_activity_date("2026-02-30", "mon")
 
-    def test_candidate_writes_allow_only_current_and_next_week(self):
+    def test_candidate_writes_allow_previous_current_and_next_week(self):
         now = datetime(2026, 8, 30, 23, 59, tzinfo=SAST)
-        current, next_week = candidate_week_keys(now)
+        previous, current, next_week = candidate_week_keys(now)
         self.assertEqual(validate_candidate_week_key(current, now), current)
         self.assertEqual(validate_candidate_week_key(next_week, now), next_week)
+        self.assertEqual(previous, "2026-08-16")
+        self.assertEqual(validate_candidate_week_key(previous, now), previous)
         with self.assertRaises(ValueError):
-            validate_candidate_week_key("2026-08-16", now)
+            validate_candidate_week_key("2026-08-09", now)
+        with self.assertRaises(ValueError):
+            validate_candidate_week_key("2026-09-06", now)
 
     def test_historical_week_remains_readable(self):
         self.assertEqual(format_week_label("2026-08-23"), "24 Aug - 30 Aug")
@@ -234,7 +238,7 @@ class CandidateDashboardReminderTests(unittest.TestCase):
 
     def test_mocked_2026_10_10_saturday_matches_spec_example(self):
         now = datetime(2026, 10, 10, 12, 0, tzinfo=SAST)
-        current, upcoming = candidate_week_keys(now)
+        _, current, upcoming = candidate_week_keys(now)
         self.assertEqual(current, "2026-10-04")
         self.assertEqual(upcoming, "2026-10-11")
         self.assertEqual(format_week_range_with_year(current), "5–11 October 2026")
@@ -244,7 +248,7 @@ class CandidateDashboardReminderTests(unittest.TestCase):
     def test_normal_mid_month_week(self):
         # Wednesday 16 Sep 2026 -> week is 14-20 Sep 2026.
         now = datetime(2026, 9, 16, 9, 0, tzinfo=SAST)
-        current, _ = candidate_week_keys(now)
+        _, current, _ = candidate_week_keys(now)
         self.assertEqual(format_week_range_with_year(current), "14–20 September 2026")
         self.assertFalse(is_saturday(now))
 
@@ -255,20 +259,20 @@ class CandidateDashboardReminderTests(unittest.TestCase):
     def test_sunday(self):
         now = datetime(2026, 9, 20, 0, 1, tzinfo=SAST)  # Sunday
         self.assertFalse(is_saturday(now))
-        current, _ = candidate_week_keys(now)
+        _, current, _ = candidate_week_keys(now)
         # Sunday 20 Sep still belongs to the 14-20 Sep reporting week.
         self.assertEqual(format_week_range_with_year(current), "14–20 September 2026")
 
     def test_monday(self):
         now = datetime(2026, 9, 21, 0, 1, tzinfo=SAST)  # Monday, new week starts
         self.assertFalse(is_saturday(now))
-        current, _ = candidate_week_keys(now)
+        _, current, _ = candidate_week_keys(now)
         self.assertEqual(format_week_range_with_year(current), "21–27 September 2026")
 
     def test_month_boundary_within_same_year(self):
         # Monday 28 Sep 2026 -> week is 28 Sep - 4 Oct 2026.
         now = datetime(2026, 9, 29, 10, 0, tzinfo=SAST)
-        current, _ = candidate_week_keys(now)
+        _, current, _ = candidate_week_keys(now)
         self.assertEqual(
             format_week_range_with_year(current), "28 September – 4 October 2026"
         )
@@ -276,7 +280,7 @@ class CandidateDashboardReminderTests(unittest.TestCase):
     def test_december_to_january_year_boundary(self):
         # Monday 28 Dec 2026 -> week is 28 Dec 2026 - 3 Jan 2027.
         now = datetime(2026, 12, 30, 10, 0, tzinfo=SAST)
-        current, upcoming = candidate_week_keys(now)
+        _, current, upcoming = candidate_week_keys(now)
         self.assertEqual(
             format_week_range_with_year(current),
             "28 December 2026 – 3 January 2027",
@@ -289,7 +293,7 @@ class CandidateDashboardReminderTests(unittest.TestCase):
     def test_leap_year_february_week(self):
         # 2028 is a leap year; Monday 28 Feb 2028 -> week is 28 Feb - 5 Mar.
         now = datetime(2028, 2, 29, 10, 0, tzinfo=SAST)  # leap day, Tuesday
-        current, _ = candidate_week_keys(now)
+        _, current, _ = candidate_week_keys(now)
         self.assertEqual(
             format_week_range_with_year(current), "28 February – 5 March 2028"
         )
@@ -300,7 +304,7 @@ class CandidateDashboardReminderTests(unittest.TestCase):
         now_sast = datetime(2026, 9, 20, 23, 30, tzinfo=SAST)
         now_utc = now_sast.astimezone(timezone.utc)
         self.assertEqual(now_utc.date().isoformat(), "2026-09-20")
-        current, _ = candidate_week_keys(now_sast)
+        _, current, _ = candidate_week_keys(now_sast)
         self.assertEqual(format_week_range_with_year(current), "14–20 September 2026")
 
 

@@ -70,7 +70,7 @@ const escapeHtmlSrc = extractFunctionSource(html, 'escapeHtml');
 // --- Candidate home: two week panels, each with its own add/review ---
 {
   const home = html.slice(html.indexOf('id="screenWeek"'), html.indexOf('id="screenWeekList"'));
-  ['addThisWeekBtn', 'reviewThisWeekBtn', 'addNextWeekBtn', 'reviewNextWeekBtn', 'thisWeekRange', 'nextWeekRange'].forEach((id) =>
+  ['addThisWeekBtn', 'reviewThisWeekBtn', 'addNextWeekBtn', 'reviewNextWeekBtn', 'thisWeekRange', 'nextWeekRange', 'addLastWeekBtn', 'reviewLastWeekBtn', 'lastWeekRange'].forEach((id) =>
     assert.ok(home.includes(`id="${id}"`), `home screen has ${id}`));
   assert.ok(home.indexOf('id="weekPanelThis"') < home.indexOf('id="weekPanelNext"'), 'this week comes first');
   assert.ok(home.indexOf('id="weekPanelNext"') < home.indexOf('id="campaignsSection"'), 'campaigns sit below both weeks (secondary)');
@@ -139,7 +139,7 @@ function handlerBody(id) {
     ${extractFunctionSource(html, 'saveButtonLabel')}
     ${extractFunctionSource(html, 'renderAddWeekBanner')}
     ${extractFunctionSource(html, 'renderWeekWarning')}
-    const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15';
+    const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15', LAST_WEEK_KEY = '2026-11-01';
     let selectedWeekKey = CURRENT_WEEK_KEY, activeCampaign = null, editingKey = null, editingPendingLocalId = null;
     function $(id){ return elements[id]; }
     function refreshAddWeek(){ renderAddWeekBanner(); renderWeekWarning(); }
@@ -180,6 +180,15 @@ function handlerBody(id) {
   h.set('2026-11-08', { campaign: { name: 'Ward 4 Drive', start_date: '2026-10-23', end_date: '2026-11-25' } }); h.renderAddWeekBanner();
   assert.strictEqual(elements.addTitle.textContent, 'Ward 4 Drive');
   assert.strictEqual(elements.saveBtn.textContent, 'Save campaign activity');
+
+  h.set('2026-11-01'); h.renderAddWeekBanner();
+  assert.strictEqual(elements.addTitle.textContent, 'Last week');
+  assert.strictEqual(elements.saveBtn.textContent, 'Save to last week');
+  h.set('2026-11-08'); elements.fDate.value='2026-11-04'; h.renderWeekWarning();
+  assert.strictEqual(elements.fWeekMoveBtn.textContent,'Move to last week');
+  h.clickMove();
+  assert.strictEqual(h.week(),'2026-11-01');
+  assert.strictEqual(elements.fDate.value,'2026-11-04');
 
   // Same week: no warning.
   h.set('2026-11-08'); elements.fDate.value = '2026-11-12'; h.renderWeekWarning();
@@ -231,7 +240,7 @@ function handlerBody(id) {
   const fn = new Function('WeekDates', `
     ${extractFunctionSource(html, 'weekName')}
     ${extractFunctionSource(html, 'saveFeedbackText')}
-    const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15';
+    const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15', LAST_WEEK_KEY = '2026-11-01';
     return saveFeedbackText;`)(WeekDates);
   assert.deepStrictEqual(fn({ weekKey: '2026-11-08', date: '2026-11-12' }), { title: 'Activity saved — This week', detail: 'Thursday, 12 November' });
   assert.deepStrictEqual(fn({ weekKey: '2026-11-15', date: '2026-11-17' }), { title: 'Activity planned — Next week', detail: 'Tuesday, 17 November' });

@@ -589,6 +589,12 @@ export const SCENARIOS = {
     document.getElementById('oversightOpen').click();
     await new Promise(r=>setTimeout(r,400));
     if(document.getElementById('fActivity').value!=='Oversight' || document.getElementById('fOversightSection').hidden) throw new Error('Oversight shortcut did not open correct form');
+    document.getElementById('fDate').value=WeekDates.activityDate(LAST_WEEK_KEY,'wed');
+    document.getElementById('fDate').dispatchEvent(new Event('change',{bubbles:true}));
+    if(document.getElementById('fWeekMoveBtn').textContent!=='Move to last week') throw new Error('Missing previous-week date confirmation');
+    document.getElementById('fWeekMoveBtn').click();
+    document.getElementById('fOversightStatus').value='completed';
+    document.getElementById('fOversightStatus').dispatchEvent(new Event('change',{bubbles:true}));
     document.getElementById('fStartTime').value='10:00';
     document.getElementById('fVenue').value='Synthetic oversight clinic '+Date.now();
     document.getElementById('saveBtn').click();
@@ -598,7 +604,8 @@ export const SCENARIOS = {
     document.getElementById('saveBtn').click();
     for(let i=0;i<60&&!document.getElementById('screenWeekList').classList.contains('active');i++)await new Promise(r=>setTimeout(r,100));
     if(!document.getElementById('screenWeekList').classList.contains('active') || !document.getElementById('actList').textContent.includes('Check fictional supplies')) throw new Error('Oversight save failed: '+document.getElementById('addStatus').textContent);
-    return {saved:true,reasonRequired:true};`},
+    if(document.getElementById('listWeekName').textContent!=='Last week') throw new Error('Wrong oversight reporting week');
+    return {saved:true,reasonRequired:true,lastWeek:true};`},
   'candidate-add-phone': { vp: PHONE, hash: '', waitFor: '#whoName', fullPage: false,
     actions: candidateSignIn + `document.getElementById('addThisWeekBtn').click(); await new Promise(r=>setTimeout(r,600));
       return JSON.stringify({banner: document.getElementById('addWeekBanner').innerText.replace(/\\s+/g,' '), date: fDate.value,

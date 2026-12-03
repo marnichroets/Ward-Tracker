@@ -207,7 +207,7 @@ const legacyActivityTextSrc = extractFunctionSource(html, 'legacyActivityText');
     const fn = new Function('elements', 'WeekDates', `
       let activeCampaign = ${JSON.stringify(activeCampaign)};
       let selectedWeekKey = ${JSON.stringify(selectedWeekKey)};
-      const CURRENT_WEEK_KEY = '2026-08-30', NEXT_WEEK_KEY = '2026-09-06';
+      const CURRENT_WEEK_KEY = '2026-08-30', NEXT_WEEK_KEY = '2026-09-06', LAST_WEEK_KEY = '2026-08-23';
       function $(id){ return elements[id]; }
       ${candidateWeekKeyForDateSrc}
       ${weekStartYmdSrc}
@@ -234,7 +234,7 @@ const legacyActivityTextSrc = extractFunctionSource(html, 'legacyActivityText');
   // week it was opened for, and a date in the other permitted week is kept
   // (so renderWeekWarning can ask the candidate to confirm it).
   f = runScenario({ activeCampaign: null, selectedWeekKey: '2026-08-30', initialDateValue: '' });
-  assert.strictEqual(f.min, '2026-08-31', 'ordinary dates start on Monday of this week');
+  assert.strictEqual(f.min, '2026-08-24', 'ordinary dates start on Monday of last week');
   assert.strictEqual(f.max, '2026-09-13', 'ordinary dates end on Sunday of next week');
   f = runScenario({ activeCampaign: null, selectedWeekKey: '2026-09-06', initialDateValue: '' });
   assert.ok(f.value >= '2026-09-07' && f.value <= '2026-09-13', 'a fresh next-week form defaults to a next-week date');
