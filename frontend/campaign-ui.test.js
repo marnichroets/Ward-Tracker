@@ -275,6 +275,7 @@ const legacyActivityTextSrc = extractFunctionSource(html, 'legacyActivityText');
       let personConfirmedWards = ${JSON.stringify(confirmedWards)};
       function $(id){ return elements[id]; }
       ${effectiveWardSrc}
+      ${extractFunctionSource(html, 'isOversightForm')}
       ${saveButtonLabelSrc}
       function showAddStatus(ok, msg){ elements.addStatus.textContent = msg; }
       async function openCampaignDetail(id){ calls.push({fn:'openCampaignDetail', id}); }
