@@ -73,9 +73,10 @@ const escapeHtmlSrc = extractFunctionSource(html, 'escapeHtml');
   ['addThisWeekBtn', 'reviewThisWeekBtn', 'addNextWeekBtn', 'reviewNextWeekBtn', 'thisWeekRange', 'nextWeekRange', 'addLastWeekBtn', 'reviewLastWeekBtn', 'lastWeekRange'].forEach((id) =>
     assert.ok(home.includes(`id="${id}"`), `home screen has ${id}`));
   assert.ok(home.indexOf('id="weekPanelThis"') < home.indexOf('id="weekPanelNext"'), 'this week comes first');
-  assert.ok(home.indexOf('id="weekPanelNext"') < home.indexOf('id="campaignsSection"'), 'campaigns sit below both weeks (secondary)');
+  assert.ok(home.indexOf('id="weekPanelNext"') < home.indexOf('id="campaignsSection"'), 'campaigns sit below the main weeks (secondary)');
+  assert.ok(home.indexOf('id="weekPanelNext"') < home.indexOf('id="weekPanelLast"'), 'previous week is secondary to current and next week');
   assert.ok(!/weekTabs|reminderCards|deadlineNote/.test(html), 'the old competing tabs/reminder cards are gone');
-  assert.strictEqual((home.match(/class="btn primary"/g) || []).length, 2, 'exactly one primary action per week on the home screen');
+  assert.strictEqual((home.match(/class="btn primary"/g) || []).length, 3, 'exactly one primary action per week on the home screen');
   console.log('candidate home has one clear panel per week');
 }
 

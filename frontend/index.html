@@ -162,10 +162,14 @@
   .wp-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
   .wp-actions .btn{padding:13px 8px;font-size:14.5px;}
   .wp-actions.single{grid-template-columns:1fr;}
+  .weekpanel.last{border-top:1px solid var(--line);margin-top:12px;box-shadow:none;}
+  .weekpanel.last .wp-range{font-size:16px;}
+  .weekpanel.last .wp-status{margin:8px 0;}
+  .weekpanel.last .wp-actions .btn{min-height:44px;}
   /* Wide screens: both weeks side by side (forms stay one readable column). */
   .wrap.candwide{max-width:960px;}
   @media (min-width:860px){
-    .candwide .weekpanels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;}
+    .candwide .weekpanels{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
     .candwide .weekpanel{margin-bottom:0;}
     .candwide .homecampaigns{margin-top:24px;}
   }
@@ -1045,6 +1049,9 @@
         <button type="button" class="btn outline" id="reviewNextWeekBtn">Review plan</button>
       </div>
     </section>
+
+    </div>
+
     <section class="weekpanel last" id="weekPanelLast" data-week="last" aria-labelledby="lastWeekLabel">
       <div class="wp-head">
         <div>
@@ -1053,14 +1060,13 @@
         </div>
         <div class="wp-count" id="lastWeekCount" aria-hidden="true">–</div>
       </div>
-      <div class="wp-days" id="lastWeekDays" aria-hidden="true"></div>
+      <div id="lastWeekDays" hidden aria-hidden="true"></div>
       <div class="wp-status" id="lastWeekStatus">Loading…</div>
       <div class="wp-actions">
         <button type="button" class="btn primary" id="addLastWeekBtn">+ Add to last week</button>
         <button type="button" class="btn outline" id="reviewLastWeekBtn">Review &amp; update</button>
       </div>
     </section>
-    </div>
 
     <section class="home-tools" aria-labelledby="homeToolsTitle">
       <h2 id="homeToolsTitle">Your workspace</h2>
