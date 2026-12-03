@@ -1938,7 +1938,7 @@ if(WARD_TRACKER_CONFIG && WARD_TRACKER_CONFIG.environmentLabel){
 // clicks "Update" on the small banner below, or every tab on the old version
 // closes naturally. Nothing here force-reloads a tab while someone might be
 // mid-way through an activity/campaign form.
-function showUpdateBanner(waitingWorker){
+function showUpdateBanner(waitingWorker, onUpdate){
   if(document.getElementById('updateBanner')) return;
   const bar = document.createElement('div');
   bar.id = 'updateBanner';
@@ -1948,6 +1948,7 @@ function showUpdateBanner(waitingWorker){
     + '<button type="button" id="updateBannerClose" class="ubclose" aria-label="Dismiss">&times;</button>';
   document.body.appendChild(bar);
   document.getElementById('updateBannerBtn').onclick = ()=>{
+    if(onUpdate) onUpdate();
     waitingWorker.postMessage('SKIP_WAITING');
   };
   document.getElementById('updateBannerClose').onclick = ()=>{
@@ -1955,6 +1956,8 @@ function showUpdateBanner(waitingWorker){
   };
 }
 if('serviceWorker' in navigator){
+  let swUpdateRequested = false;
+  const requestUpdate = ()=>{ swUpdateRequested = true; };
   window.addEventListener('load', async ()=>{
     let registration;
     try{
@@ -1964,7 +1967,7 @@ if('serviceWorker' in navigator){
     // waiting on its own internal update-check timing.
     registration.update().catch(()=>{});
     if(registration.waiting && navigator.serviceWorker.controller){
-      showUpdateBanner(registration.waiting);
+      showUpdateBanner(registration.waiting, requestUpdate);
     }
     registration.addEventListener('updatefound', ()=>{
       const newWorker = registration.installing;
@@ -1973,17 +1976,18 @@ if('serviceWorker' in navigator){
         // "installed" with an existing controller means a genuine update is
         // ready — not this page's very first-ever service worker install.
         if(newWorker.state === 'installed' && navigator.serviceWorker.controller){
-          showUpdateBanner(newWorker);
+          showUpdateBanner(newWorker, requestUpdate);
         }
       });
     });
   });
-  // Fires once the candidate clicks "Update" (or, on a brand-new device with
-  // no previous worker, as soon as the very first install takes control) —
-  // reload exactly once to start using it.
+  // The first installation claims this page without needing a reload: the
+  // current HTML already came from the network. Other tabs may activate an
+  // update too; never reload a tab that did not itself request the update.
+  // Only this tab's explicit Update button authorizes a single reload.
   let swRefreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', ()=>{
-    if(swRefreshing) return;
+    if(!swUpdateRequested || swRefreshing) return;
     swRefreshing = true;
     location.reload();
   });

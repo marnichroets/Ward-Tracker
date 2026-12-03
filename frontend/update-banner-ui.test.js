@@ -123,3 +123,45 @@ function run(document) {
 }
 
 console.log('update banner UI tests passed');
+
+// Exercise the real startup and controllerchange handlers, not a replacement.
+// First install and another tab's update must leave in-progress work intact.
+(async ()=>{
+  const start = pageScriptSrc.indexOf("if('serviceWorker' in navigator){");
+  const end = pageScriptSrc.indexOf('\nlet personId=',start);
+  assert.ok(start >= 0 && end > start);
+  const document = makeDom();
+  const events = {}, load = {};
+  const posted = [];
+  let reloads = 0;
+  const registration = {
+    waiting: {postMessage(msg){ posted.push(msg); }},
+    update(){ return Promise.resolve(); },
+    addEventListener(){},
+  };
+  const serviceWorker = {
+    controller: null,
+    register(){return Promise.resolve(registration);},
+    addEventListener(name,handler){events[name]=handler;},
+  };
+  const sandbox = {document, console, navigator:{serviceWorker},
+    window:{addEventListener(name,handler){load[name]=handler;}},
+    location:{reload(){reloads++;}},
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(showUpdateBannerSrc + '\n' + pageScriptSrc.slice(start,end),sandbox);
+  await load.load();
+  serviceWorker.controller = {};
+  events.controllerchange();
+  assert.strictEqual(reloads,0,'initial installation must not reload the page');
+  events.controllerchange();
+  assert.strictEqual(reloads,0,'updates activated elsewhere must not reload this tab');
+  await load.load();
+  assert.ok(document.getElementById('updateBannerBtn'),'existing controlled tab gets the update banner');
+  document.getElementById('updateBannerBtn').onclick();
+  assert.deepStrictEqual(posted,['SKIP_WAITING']);
+  events.controllerchange();
+  events.controllerchange();
+  assert.strictEqual(reloads,1,'only an explicit Update click triggers one reload');
+  console.log('service worker first-install and explicit-update navigation tests passed');
+})().catch(e=>{console.error(e);process.exit(1);});
