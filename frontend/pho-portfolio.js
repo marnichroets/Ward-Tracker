@@ -36,7 +36,7 @@
       geography.map(([name], i) => ({
         key: String(i + 1), label: name,
         data: aggregate(rows.filter(r => r.constituency === String(i + 1)), weeks)
-      }));
+      })).filter(g => g.data.people > 0);
     const allGroupTotals = groups.reduce((a, g) => a + g.data.completed, 0);
     if (allGroupTotals !== total.completed) throw new Error('Synthetic provincial totals do not reconcile');
     const sort = state.sort || 'activity';
@@ -60,8 +60,8 @@
     const w = 720, h = 260, left = 45, right = 14, top = 24, bottom = 40;
     const plotW = w - left - right, plotH = h - top - bottom;
     const maximum = Math.max(1, ...trend.map(sum));
-    const unit = maximum <= 40 ? 10 : maximum <= 120 ? 25 : maximum <= 400 ? 100 : 250;
-    const ceiling = Math.ceil(maximum / unit) * unit;
+    const unit = maximum <= 40 ? 5 : maximum <= 120 ? 10 : maximum <= 400 ? 25 : 100;
+    const ceiling = Math.max(4, Math.ceil(maximum / 4 / unit) * unit * 4);
     const y = n => top + plotH * (1 - n / ceiling);
     const slot = plotW / trend.length, bw = Math.min(52, slot * .56);
     let out = '<svg class="php-chart" viewBox="0 0 ' + w + ' ' + h +
