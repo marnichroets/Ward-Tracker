@@ -24,6 +24,7 @@
     'Clean up',
     'Oversight',
     'Stakeholder meeting',
+    'Councillor / Committee',
     'Neighborhood watch patrol and handover',
     'Rescue Event: Pothole repair',
     'Rescue Event: Street Painting',
