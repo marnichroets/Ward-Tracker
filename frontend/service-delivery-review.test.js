@@ -7,7 +7,10 @@ const html = fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
 
 async function main() {
   assert.match(html,/Record faults and follow-ups/);
-  assert.doesNotMatch(html,/openProvincial(?:Demo|Login)|provincial-demo\.js/);
+  // PHO stays off the public landing screen. The synthetic dataset is loaded
+  // on the dedicated /pho route; it is not a credential or live-data entry point.
+  assert.doesNotMatch(html,/id="openProvincial(?:Demo|Login)"/);
+  assert.match(html,/src="\.\/provincial-demo\.js"/);
   assert.match(html,/id="phoLoginForm"/);
   const calls = [];
   const form = {dataset:{form:'issue-draft-form'},elements:[

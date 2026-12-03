@@ -1,0 +1,257 @@
+(function (root) {
+  'use strict';
+
+  // Independent, public, read-only demonstration. This file never reads tokens,
+  // calls the live API, or imports candidate records.
+  const source = root.WardTrackerProvinceData ||
+    (typeof module !== 'undefined' && module.exports ? require('./provincial-demo.js') : null);
+  if (!source) return;
+
+  const geography = source.geography;
+  const rows = source.rows;
+  const aggregate = source.aggregate;
+  const TYPES = ['Meetings', 'Canvassing', 'Presence'];
+  const COLORS = ['#2568ae', '#1f8a70', '#d19a42'];
+  const fmt = n => Number(n || 0).toLocaleString('en-ZA');
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c =>
+    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const sum = list => list.reduce((a, b) => a + b, 0);
+  const labelOf = id => geography[Number(id) - 1]?.[0] || '';
+  const safeWeeks = n => Number(n) === 8 ? 8 : 4;
+
+  function calculate(state) {
+    const weeks = safeWeeks(state.weeks);
+    const constituency = String(state.constituency || '');
+    const municipality = String(state.municipality || '');
+    const selected = rows.filter(r => (!constituency || r.constituency === constituency) &&
+      (!municipality || r.town === municipality));
+    const total = aggregate(selected, weeks);
+    const municipalityOptions = [...new Set(rows.filter(r => !constituency || r.constituency === constituency)
+      .map(r => r.town))].sort((a, b) => a.localeCompare(b));
+    const detailLevel = constituency ? 'municipality' : 'constituency';
+    const groups = constituency ?
+      [...new Set(selected.map(r => r.town))].map(name => ({
+        key: name, label: name, data: aggregate(selected.filter(r => r.town === name), weeks)
+      })) :
+      geography.map(([name], i) => ({
+        key: String(i + 1), label: name,
+        data: aggregate(rows.filter(r => r.constituency === String(i + 1)), weeks)
+      })).filter(g => g.data.people > 0);
+    const allGroupTotals = groups.reduce((a, g) => a + g.data.completed, 0);
+    if (allGroupTotals !== total.completed) throw new Error('Synthetic provincial totals do not reconcile');
+    const sort = state.sort || 'activity';
+    const sorted = groups.filter(g => g.label.toLowerCase().includes(String(state.search || '').trim().toLowerCase()))
+      .sort((a, b) => sort === 'name' ? a.label.localeCompare(b.label) :
+        sort === 'reporting' ? b.data.rate - a.data.rate || a.label.localeCompare(b.label) :
+        b.data.completed - a.data.completed || a.label.localeCompare(b.label));
+    const allIssues = total.reported;
+    return {weeks, constituency, municipality, total, groups, visible: sorted, detailLevel,
+      municipalityOptions, allIssues,
+      heading: municipality ? municipality : constituency ? labelOf(constituency) : 'Eastern Cape',
+      context: constituency ? labelOf(constituency) : 'All demonstration constituencies'};
+  }
+
+  function kpi(label, value, note, emphasize) {
+    return '<article class="php-kpi' + (emphasize ? ' php-kpi-featured' : '') + '">' +
+      '<span>' + esc(label) + '</span><strong>' + esc(value) + '</strong><small>' + esc(note) + '</small></article>';
+  }
+
+  function chart(trend, weeks) {
+    const w = 720, h = 260, left = 45, right = 14, top = 24, bottom = 40;
+    const plotW = w - left - right, plotH = h - top - bottom;
+    const maximum = Math.max(1, ...trend.map(sum));
+    const unit = maximum <= 40 ? 5 : maximum <= 120 ? 10 : maximum <= 400 ? 25 : 100;
+    const ceiling = Math.max(4, Math.ceil(maximum / 4 / unit) * unit * 4);
+    const y = n => top + plotH * (1 - n / ceiling);
+    const slot = plotW / trend.length, bw = Math.min(52, slot * .56);
+    let out = '<svg class="php-chart" viewBox="0 0 ' + w + ' ' + h +
+      '" role="img" aria-label="Synthetic completed activities, stacked by category across ' +
+      weeks + ' demonstration weeks">';
+    for (let i = 0; i <= 4; i++) {
+      const value = ceiling * i / 4, py = y(value);
+      out += '<line x1="' + left + '" y1="' + py + '" x2="' + (w-right) +
+        '" y2="' + py + '" stroke="#dfe7f0" stroke-width="1"/>' +
+        '<text x="' + (left-11) + '" y="' + (py+4) +
+        '" text-anchor="end" class="php-chart-label">' + fmt(value) + '</text>';
+    }
+    trend.forEach((parts, index) => {
+      const cx = left + slot * (index + .5);
+      let running = 0;
+      parts.forEach((value, category) => {
+        if (value > 0) {
+          out += '<rect x="' + (cx-bw/2) + '" y="' + y(running + value) + '" width="' + bw +
+            '" height="' + (plotH * value / ceiling) + '" rx="2" fill="' + COLORS[category] + '">' +
+            '<title>Demo week ' + (9-weeks+index) + ' · ' + TYPES[category] + ': ' + fmt(value) + '</title></rect>';
+        }
+        running += value;
+      });
+      out += '<text x="' + cx + '" y="' + (h-12) + '" text-anchor="middle" class="php-chart-label">W' +
+        (9-weeks+index) + '</text>';
+      out += '<text x="' + cx + '" y="' + Math.max(15, y(running)-9) +
+        '" text-anchor="middle" class="php-chart-value">' + fmt(running) + '</text>';
+    });
+    return out + '</svg>';
+  }
+
+  function render(state) {
+    const d = calculate(state), a = d.total;
+    const completion = a.completed ? a.types.map(n => Math.round(n * 100 / a.completed)) : [0, 0, 0];
+    const where = d.constituency ? d.heading : '18 constituent geographic groups';
+    const notice = '<div class="php-notice" role="note"><strong>DEMONSTRATION · FICTIONAL DATA</strong>' +
+      '<span>All activities, reporting figures, issues and people are invented. Geographic grouping is research-based and not PHO-approved.</span></div>';
+    const options = geography.map(([name], i) =>
+      '<option value="' + (i+1) + '"' + (d.constituency === String(i+1) ? ' selected' : '') +
+      '>' + esc(name) + '</option>').join('');
+    const towns = d.municipalityOptions.map(name =>
+      '<option value="' + esc(name) + '"' + (d.municipality === name ? ' selected' : '') +
+      '>' + esc(name) + '</option>').join('');
+    const controls = '<section class="php-controls" aria-label="Demonstration dashboard filters">' +
+      '<div class="php-field"><label for="phpPeriod">Reporting period</label><select id="phpPeriod">' +
+      '<option value="4"' + (d.weeks === 4 ? ' selected' : '') + '>Last 4 demo weeks</option>' +
+      '<option value="8"' + (d.weeks === 8 ? ' selected' : '') + '>Last 8 demo weeks</option></select></div>' +
+      '<div class="php-field"><label for="phpConstituency">Constituency</label><select id="phpConstituency">' +
+      '<option value="">All 18 constituencies</option>' + options + '</select></div>' +
+      '<div class="php-field"><label for="phpMunicipality">Municipality</label><select id="phpMunicipality">' +
+      '<option value="">All municipalities</option>' + towns + '</select></div>' +
+      '<button type="button" class="php-reset" id="phpReset">Clear filters</button></section>';
+
+    const summary = '<p class="php-summary">Across <b>' + esc(where) + '</b>, <strong>' +
+      fmt(a.completed) + ' activities</strong> were completed by <strong>' + fmt(a.reporting) +
+      ' of ' + fmt(a.people) + '</strong> sample councillors. <strong>' + fmt(a.planned) +
+      '</strong> additional activities are planned. All figures are simulated.</p>';
+
+    const headline = '<div class="php-head"><div><div class="php-eyebrow">Provincial Head Office / Eastern Cape</div>' +
+      '<h1>' + esc(d.heading) + ' overview</h1><p>Activities, reporting and operational follow-up across constituencies</p></div>' +
+      '<div class="php-head-side"><div class="php-mode">SAMPLE DATA</div><span>' +
+      fmt(d.constituency ? 1 : geography.length) + ' constituency ' +
+      (d.constituency ? 'selected' : 'groups') + ' · ' + fmt(a.towns) + ' municipalities</span></div></div>';
+
+    const cards = '<section class="php-kpis" aria-label="Provincial summary">' +
+      kpi('Completed activities', fmt(a.completed), 'In selected demo weeks', true) +
+      kpi('Canvassing', fmt(a.types[1]), 'Completed canvassing records') +
+      kpi('Councillors reporting', fmt(a.reporting) + ' / ' + fmt(a.people),
+        fmt(a.rate) + '% of sample councillors') +
+      kpi('Planned activities', fmt(a.planned), 'Not included in completed') +
+      kpi('Mapped voting districts', fmt(a.vds), 'Research geography · unverified') +
+      kpi('Unresolved follow-ups', fmt(a.followups), 'Of ' + fmt(a.reported) + ' sample issues') + '</section>';
+
+    const legend = TYPES.map((name, i) =>
+      '<span><i style="background:' + COLORS[i] + '"></i>' + esc(name) + '</span>').join('');
+    const chartTable = '<details class="php-chart-table"><summary>View weekly figures as a table</summary>' +
+      '<div class="php-scroll"><table><thead><tr><th scope="col">Demo week</th>' +
+      TYPES.map(t => '<th scope="col">' + esc(t) + '</th>').join('') +
+      '<th scope="col">Total</th></tr></thead><tbody>' +
+      a.trend.map((values, i) => '<tr><th scope="row">Week ' + (9-d.weeks+i) + '</th>' +
+      values.map(n => '<td>' + fmt(n) + '</td>').join('') +
+      '<td>' + fmt(sum(values)) + '</td></tr>').join('') + '</tbody></table></div></details>';
+    const trendPanel = '<section class="php-panel php-chart-panel"><div class="php-panel-header"><div>' +
+      '<h2>Activity trend</h2><p>Completed activity by type, across the selected weeks</p></div>' +
+      '<b>' + fmt(a.completed) + ' total</b></div>' +
+      '<div class="php-legend">' + legend + '</div>' + chart(a.trend, d.weeks) + chartTable + '</section>';
+    const mixPanel = '<section class="php-panel php-mix-panel"><div class="php-panel-header"><div><h2>Activity mix</h2>' +
+      '<p>Composition of completed work</p></div></div>' +
+      '<div class="php-mix-bar" role="img" aria-label="' +
+      esc(TYPES.map((t,i)=>t+': '+fmt(a.types[i])).join(', ')) + '">' +
+      a.types.map((n,i)=>'<i style="background:' + COLORS[i] + ';width:' +
+        (a.completed ? (n*100/a.completed) : 0) + '%"></i>').join('') + '</div>' +
+      TYPES.map((name,i)=>'<div class="php-mix-line"><span><i style="background:' + COLORS[i] +
+        '"></i>' + esc(name) + '</span><b>' + fmt(a.types[i]) + '</b><small>' + completion[i] + '%</small></div>').join('') +
+      '<div class="php-operations"><h3>Operational summary</h3>' +
+      '<div><span>Service issues reported</span><b>' + fmt(a.reported) + '</b></div>' +
+      '<div><span>Requiring follow-up</span><b>' + fmt(a.followups) + '</b></div>' +
+      '<div><span>Equipment on record</span><b>' + fmt(a.equipment) + '</b></div>' +
+      '<p>Equipment is a fictional inventory snapshot, not a period total.</p></div></section>';
+
+    const rowLabel = d.detailLevel === 'constituency' ? 'Constituency' : 'Municipality';
+    const renderedRows = d.visible.map(g => {
+      const metric = g.data, missing = metric.people - metric.reporting;
+      const destination = d.detailLevel === 'constituency' ? 'data-php-constituency="' + esc(g.key) + '"' :
+        'data-php-municipality="' + esc(g.key) + '"';
+      return '<button type="button" class="php-record" ' + destination + ' aria-label="View ' +
+        esc(g.label) + ' details"><span class="php-record-name"><b>' + esc(g.label) +
+        '</b><small>' + fmt(metric.vds) + ' mapped VDs</small></span>' +
+        '<span class="php-record-activities"><b>' + fmt(metric.completed) + '</b><small>activities</small></span>' +
+        '<span class="php-record-progress"><span class="php-progress"><i style="width:' + metric.rate +
+        '%"></i></span><b>' + metric.rate + '%</b><small>' + fmt(metric.reporting) +
+        ' / ' + fmt(metric.people) + '</small></span>' +
+        '<span class="php-record-follow"><b>' + fmt(missing) + '</b><small>not reporting</small></span>' +
+        '<span class="php-record-arrow" aria-hidden="true">›</span></button>';
+    }).join('');
+    const table = '<section class="php-panel php-constituencies" id="phpBreakdown">' +
+      '<div class="php-panel-header php-breakdown-head"><div><h2>' + esc(rowLabel) +
+      ' breakdown</h2><p>Choose a row to drill into its simulated activity data.</p></div>' +
+      '<span class="php-subcount">' + d.visible.length + ' shown of ' + d.groups.length + '</span></div>' +
+      '<div class="php-breakdown-tools"><label for="phpSearch">Find ' + esc(rowLabel.toLowerCase()) +
+      '</label><input type="search" id="phpSearch" value="' + esc(state.search || '') +
+      '" placeholder="Search by name" autocomplete="off">' +
+      '<label for="phpSort">Sort</label><select id="phpSort"><option value="activity"' +
+      (state.sort !== 'reporting' && state.sort !== 'name' ? ' selected' : '') +
+      '>Most activities</option><option value="reporting"' + (state.sort === 'reporting' ? ' selected' : '') +
+      '>Reporting rate</option><option value="name"' + (state.sort === 'name' ? ' selected' : '') +
+      '>Name A–Z</option></select></div>' +
+      '<div class="php-record-head"><span>' + esc(rowLabel) + '</span><span>Activities</span>' +
+      '<span>Reporting</span><span>Not reporting</span><span></span></div>' +
+      '<div class="php-record-list">' + (renderedRows ||
+      '<p class="php-no-results">No names match that search. Clear the search to see all ' +
+      esc(rowLabel.toLowerCase()) + ' results.</p>') + '</div>' +
+      '<p class="php-list-note">Search filters this list only; headline totals reflect the selected constituency and municipality.</p></section>';
+
+    return '<div class="pho-portfolio">' + notice + headline + controls + summary + cards +
+      '<div class="php-visuals">' + trendPanel + mixPanel + '</div>' + table +
+      '<p class="php-source">Demonstration geography: 18 constituency groups, 33 unique municipalities and 4,979 mapped voting districts from the repository’s <b>Eastern Cape 2026 Constituency Mapping RESEARCH</b> worksheet. ' +
+      'The mapping has not been PHO-approved or independently audited here. ' +
+      'All people, activities, reporting rates and service issues are fictional. No live records, personal details or election results are shown.</p>' +
+      '</div>';
+  }
+
+  function mount(container) {
+    const state = {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: ''};
+    function paint(focusId) {
+      container.innerHTML = render(state);
+      if (focusId) container.querySelector('#' + focusId)?.focus({preventScroll: true});
+    }
+    container.addEventListener('change', event => {
+      const id = event.target.id;
+      if (id === 'phpPeriod') state.weeks = safeWeeks(event.target.value);
+      else if (id === 'phpConstituency') {
+        state.constituency = event.target.value; state.municipality = ''; state.search = '';
+      } else if (id === 'phpMunicipality') {
+        state.municipality = event.target.value; state.search = '';
+      } else if (id === 'phpSort') state.sort = event.target.value;
+      else return;
+      paint(id);
+    });
+    container.addEventListener('input', event => {
+      if (event.target.id !== 'phpSearch') return;
+      state.search = event.target.value;
+      const caret = event.target.selectionStart;
+      paint('phpSearch');
+      const search = container.querySelector('#phpSearch');
+      if (search && caret !== null) search.setSelectionRange(caret, caret);
+    });
+    container.addEventListener('click', event => {
+      const reset = event.target.closest('#phpReset');
+      const area = event.target.closest('[data-php-constituency]');
+      const town = event.target.closest('[data-php-municipality]');
+      if (reset) {
+        Object.assign(state, {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: ''});
+        paint('phpConstituency');
+      } else if (area) {
+        state.constituency = area.dataset.phpConstituency;
+        state.municipality = ''; state.search = '';
+        paint('phpConstituency');
+        if (root.scrollTo) root.scrollTo({top: 0, behavior: 'instant'});
+      } else if (town) {
+        state.municipality = town.dataset.phpMunicipality;
+        state.search = '';
+        paint('phpMunicipality');
+        if (root.scrollTo) root.scrollTo({top: 0, behavior: 'instant'});
+      }
+    });
+    paint();
+  }
+
+  const api = {geography, calculate, render, mount};
+  root.PhoPortfolioDemo = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

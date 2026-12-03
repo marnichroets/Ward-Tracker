@@ -313,6 +313,9 @@
       equipment:people.reduce((sum,p)=>sum+p.equipment,0),
       vds:selection.reduce((sum,r)=>sum+r.vds,0),towns:new Set(selection.map(r=>r.town)).size};
   }
+  // Public PHO demonstration reuses this exact synthetic geography and its
+  // deterministic records; neither route connects to real constituency data.
+  if (typeof window !== 'undefined') window.WardTrackerProvinceData = {geography, rows, aggregate};
   // Export pure data helpers for node regression tests; no browser dependency.
   if(typeof module!=='undefined'&&module.exports){module.exports={geography,rows,aggregate};return;}
   const button=document.getElementById('openProvincialDemo');
