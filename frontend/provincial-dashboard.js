@@ -116,15 +116,17 @@
     };
   }
 
-  // The public demo exits here, before session storage or any live API call.
+  // Public, fully synthetic province-wide demo: NEVER read live PHO tokens or
+  // make API calls. Secure login and real Ntsikana aggregates remain separate.
   if (new URLSearchParams(root.location.search).get('mode') !== 'secure') {
-    const showDemo = preset => renderDashboard(fictionalOverview(preset), preset, showDemo);
     root.document.getElementById('phoLogout').hidden = true;
+    root.document.getElementById('screenProvincialDashboard').classList.add('pho-portfolio-mode');
     const title = root.document.getElementById('phoDashboardTitle');
-    title.textContent = 'Constituency overview demo';
+    title.textContent = 'Ward Tracker · Provincial overview';
     root.show('screenProvincialDashboard');
-    showDemo('last_4_weeks');
-    title.focus();
+    if (root.PhoPortfolioDemo) root.PhoPortfolioDemo.mount(root.document.getElementById('phoLiveContent'));
+    else root.document.getElementById('phoLiveContent').innerHTML =
+      '<p class="pho-live-error" role="alert">Demo unavailable. Refresh to try again.</p>';
     return;
   }
 
