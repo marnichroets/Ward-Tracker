@@ -89,7 +89,8 @@ assert.ok(!html.includes('await Promise.all([loadOfficialCapture()'), 'coordinat
 assert.ok(!html.includes('await Promise.all([loadCampaignCaptureAdmin()'), 'coordinator no longer loads legacy campaign capture');
 assert.ok(h1Idx > reportsPanel.open && h1Idx < campaignsPanel.open, 'Reports heading still inside its tab');
 const reportCardOpenings = html.match(/<div class="card coordinator-report-card">/g) || [];
-assert.strictEqual(reportCardOpenings.length, 5);
+assert.strictEqual(reportCardOpenings.length, 6);
+assert.ok(html.includes('id="adminOversightPdfBtn"'), 'dedicated oversight report download');
 assert.ok(html.includes('id="coordinatorInventoryOpen"'), 'Inventory is the fifth report card');
 const reportsSlice = html.slice(adminWeekBarIdx, indexOfOrThrow(html, 'Weekly submission report', 'weekly heading'));
 assert.ok(adminWeekBarIdx > reportsPanel.open && adminWeekBarIdx < campaignsPanel.open);

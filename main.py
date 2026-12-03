@@ -1006,6 +1006,12 @@ def entry_doc_from_body(
             # with no photo at all is always allowed.
         elif existing_doc.get("evidence_photos") and not doc["evidence_photos"]:
             raise ValueError("Activities with photo evidence must keep at least one photo.")
+        if existing_doc and oversight_reporting.is_oversight(doc) and existing_doc.get('oversight_status') and 'oversight_status' not in body.model_fields_set:
+            # Preserve explicit oversight data when an older client edits an activity.
+            doc['oversight_status'] = existing_doc['oversight_status']
+            doc['oversight_findings'] = existing_doc.get('oversight_findings')
+            if doc.get('notes') is None:
+                doc['notes'] = existing_doc.get('notes')
         if doc.get('oversight_status'):
             if not oversight_reporting.is_oversight(doc):
                 raise ValueError('Oversight details apply only to oversight visits.')
@@ -1017,11 +1023,7 @@ def entry_doc_from_body(
             if doc['oversight_status'] == 'completed' and date.fromisoformat(doc['activity_date']) > sast_today():
                 raise ValueError('A future visit cannot be marked completed.')
             doc['notes'] = reason
-            doc['oversight_findings'] = (doc.get('oversight_findings') or '').strip() or None if doc['oversight_status'] == 'completed' else None
-        elif existing_doc and oversight_reporting.is_oversight(doc) and existing_doc.get('oversight_status') and 'oversight_status' not in body.model_fields_set:
-            # An older cached client must not erase the explicit visit status.
-            doc['oversight_status'] = existing_doc['oversight_status']
-            doc['oversight_findings'] = existing_doc.get('oversight_findings')
+            doc['oversight_findings'] = ((doc.get('oversight_findings') or '').strip() or None) if doc['oversight_status'] == 'completed' else None
         else:
             doc['oversight_status'] = None
             doc['oversight_findings'] = None

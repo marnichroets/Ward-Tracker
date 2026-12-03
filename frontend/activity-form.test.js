@@ -309,6 +309,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       fDate: { value: '2026-09-01' }, fStartTime: { value: '09:00' }, fEndTime: { value: '10:00' },
       fVenue: { value: '' }, fActivity: { value: 'Door to Door' },
       fOtherActivity: { value: '' }, fWardChoice: { value: '' },
+      fOversightStatus: { value: 'planned' }, fOversightReason: { value: '' }, fOversightFindings: { value: '' },
       saveBtn: { disabled: false, textContent: '' }, addStatus: { textContent: '', className: '' },
     }, fields);
     const body = `
@@ -323,6 +324,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       function renderWeekWarning(){ calls.push({fn:'renderWeekWarning'}); }
       ${candidateWeekKeyForDateSrc}
       ${weekNameSrc}
+      ${extractFunctionSource(html, 'isOversightForm')}
       ${saveButtonLabelSrc}
       const personId = 'test-candidate', personName = 'Test Candidate';
       let personWard = ${JSON.stringify(personWard)};
@@ -590,6 +592,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       function $(id){ return elements[id]; }
       function addOtherParticipantInput(value){ otherParticipantsAdded.push(value); }
       function renderEvidencePreview(){}
+      function resetOversightFields(){}
       ${resetActivityExtrasSrc}
       ${selectedRosterParticipantIdsSrc}
       resetActivityExtras(${JSON.stringify(entry)});

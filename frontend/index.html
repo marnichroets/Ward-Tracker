@@ -2785,7 +2785,7 @@ function renderAddWeekBanner(){
   } else {
     const next = selectedWeekKey === NEXT_WEEK_KEY;
     $('addWeekBanner').className = 'weekbanner' + (next ? ' next' : '');
-    $('addGreet').textContent = editing ? 'Editing an activity in' : (next ? 'Planning for' : 'Adding to');
+    $('addGreet').textContent = isOversightForm() ? 'Oversight visit' : editing ? 'Editing an activity in' : (next ? 'Planning for' : 'Adding to');
     $('addTitle').textContent = weekName(selectedWeekKey);
     $('addWeekNote').textContent = WeekDates.weekLabelWithYear(selectedWeekKey);
     when.textContent = weekName(selectedWeekKey) + ' · ' + WeekDates.weekRangeLabel(selectedWeekKey);
@@ -3186,8 +3186,8 @@ $('saveBtn').onclick = async ()=>{
         ? (editingOriginalEntry.type || selectedType)
         : selectedType);
   const oversight = isOversightForm();
-  const reason = $('fOversightReason').value.trim();
-  const visitStatus = $('fOversightStatus').value;
+  const reason = oversight ? $('fOversightReason').value.trim() : '';
+  const visitStatus = oversight ? $('fOversightStatus').value : null;
   if(oversight && !reason){ showAddStatus(false,'Please explain why you are visiting.', 'fOversightReason'); return; }
   if(oversight && visitStatus === 'completed' && activityDate > WeekDates.ymdFromDate(WeekDates.sastCalendarDate())){
     showAddStatus(false,'A future visit cannot be marked completed.', 'fDate'); return;

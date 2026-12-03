@@ -823,7 +823,7 @@ class CandidateApiExposureTests(unittest.TestCase):
         "category_reviewed", "category_reviewed_at",
     }
     CANDIDATE_FIELDS = {
-        "id", "day", "type", "type_display", "notes",
+        "id", "day", "type", "type_display", "notes", "oversight_status", "oversight_findings",
         "week_key", "activity_date", "start_time", "end_time", "venue",
         "participant_ids", "other_participants", "evidence_photos", "roster_participants",
     }

@@ -21,3 +21,35 @@ def test_long_reasons_wrap_across_pages():
     pdf = PdfReader(BytesIO(pdf_bytes([row]*9,date(2026,11,30),date(2026,12,6))))
     assert len(pdf.pages)>1
     assert "Detailed finding" in " ".join(p.extract_text() for p in pdf.pages)
+
+
+from test_service_delivery import app, bearer
+import main
+from week_dates import current_week_key, reporting_week_start, format_week_label, sast_today, week_key_and_day_for_date
+
+
+def test_oversight_submit_validate_and_export_api(app):
+    client, people, store = app
+    wk = current_week_key()
+    day = reporting_week_start(wk)
+    body = dict(person_id=people[0]["name_slug"], name=people[0]["name"], ward="Ward 4", day="mon", type="Oversight", type_display="Oversight",
+                notes="Investigate fictional clinic stock", oversight_status="planned", week_key=wk, week_label=format_week_label(wk), activity_date=day.isoformat(), start_time="10:00", venue="Fictional clinic")
+    assert client.post("/api/entries", json={**body, "notes":" "}).status_code == 400
+    assert client.post("/api/entries", json={**body, "type":"Door to Door", "type_display":"Door to Door"}).status_code == 400
+    result = client.post("/api/entries", json=body)
+    assert result.status_code == 200, result.text
+    saved = result.json()
+    assert saved["notes"] == body["notes"] and saved["oversight_status"] == "planned"
+    response = client.get("/api/entries", params={"person_id":body["person_id"], "week_key":wk})
+    assert response.json()[0]["oversight_status"] == "planned"
+    url = "/api/reports/oversight.pdf?week_key=" + wk
+    assert client.get(url).status_code == 401
+    for token in (main.make_admin_token(), main.make_leader_token()):
+        pdf = client.get(url, headers=bearer(token))
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+        text = " ".join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
+        assert body["notes"] in text and "Planned oversight visits" in text
+    edited = client.put("/api/entries/"+saved["id"], json={**body,"oversight_status":"completed","oversight_findings":"Fictional observations"})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["oversight_findings"] == "Fictional observations"
+    assert client.get(url, headers=bearer(main.make_admin_token())).status_code == 200

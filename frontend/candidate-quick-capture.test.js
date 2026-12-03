@@ -135,6 +135,7 @@ function handlerBody(id) {
     ${extractFunctionSource(html, 'weekName')}
     ${extractFunctionSource(html, 'candidateWeekKeyForDate')}
     ${extractFunctionSource(html, 'campaignDateRange')}
+    ${extractFunctionSource(html, 'isOversightForm')}
     ${extractFunctionSource(html, 'saveButtonLabel')}
     ${extractFunctionSource(html, 'renderAddWeekBanner')}
     ${extractFunctionSource(html, 'renderWeekWarning')}
