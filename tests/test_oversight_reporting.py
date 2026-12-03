@@ -30,9 +30,12 @@ from week_dates import current_week_key, reporting_week_start, format_week_label
 
 def test_oversight_submit_validate_and_export_api(app):
     client, people, store = app
+    # The shared service fixture uses short aliases; the activity API uses canonical name slugs.
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]), "municipality": "Amahlathi", "actual_ward": "Ward 4"}
+    main.roster_col.docs[0] = person
     wk = current_week_key()
     day = reporting_week_start(wk)
-    body = dict(person_id=people[0]["name_slug"], name=people[0]["name"], ward="Ward 4", day="mon", type="Oversight", type_display="Oversight",
+    body = dict(person_id=person["name_slug"], name=person["name"], ward="Ward 4", day="mon", type="Oversight", type_display="Oversight",
                 notes="Investigate fictional clinic stock", oversight_status="planned", week_key=wk, week_label=format_week_label(wk), activity_date=day.isoformat(), start_time="10:00", venue="Fictional clinic")
     assert client.post("/api/entries", json={**body, "notes":" "}).status_code == 400
     assert client.post("/api/entries", json={**body, "type":"Door to Door", "type_display":"Door to Door"}).status_code == 400
