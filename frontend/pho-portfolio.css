@@ -1,5 +1,12 @@
 /* PHO-wide synthetic portfolio: coordinated with the Constituency Leader interface.
    Scoped to /pho's demonstration mode. The secure PHO dashboard stays unchanged. */
+/* Shared header essentials also keep the existing secure login dashboard intact. */
+#screenProvincialDashboard .pho-live-appbar-content{display:flex;align-items:center;gap:11px;min-width:0}
+#screenProvincialDashboard .pho-live-logo{display:block;width:36px;height:36px;object-fit:contain;border-radius:7px;flex:none}
+#screenProvincialDashboard .pho-header-actions{display:flex;align-items:center;gap:10px;flex:none}
+#screenProvincialDashboard .pho-back-link{color:var(--blue);font-weight:750;text-decoration:none;font-size:13px}
+#screenProvincialDashboard .pho-back-link:hover{text-decoration:underline}
+
 #screenProvincialDashboard.pho-portfolio-mode{max-width:none;padding:0;color:var(--ink)}
 .pho-portfolio-mode .pho-live-appbar{background:var(--navy);color:#fff;border-bottom:3px solid var(--gold);border-radius:0;margin:0;padding:12px max(22px,calc((100vw - 1240px)/2));min-height:78px}
 .pho-portfolio-mode .pho-live-appbar-content{display:flex;align-items:center;gap:12px;min-width:0}
