@@ -195,19 +195,41 @@ export const SCENARIOS = {
   'release-no-pho-phone': {vp:PHONE, hash:'#pho', waitFor:'#screenWho.active #whoName',
     actions: `if (document.querySelector('#openProvincialDemo, #openProvincialLogin, #screenProvincialLogin.active, a[href="/pho"]')) throw new Error('PHO still exposed on the landing screen');
       return {entriesRemoved:true, directHashStaysOnLanding:true};` },
-  'pho-demo-desktop': {vp:DESKTOP, path:'/pho', waitFor:'#screenProvincialDashboard.active #phoPeriod',
+  'pho-demo-desktop': {vp:DESKTOP, path:'/pho', waitFor:'#screenProvincialDashboard.active #phpPeriod',
     login: `localStorage.setItem('phoViewerToken','old-session-placeholder');`,
     actions: `const mount = document.getElementById('phoLiveContent');
-      if (!mount.textContent.includes('Fictional demonstration data') || !mount.textContent.includes('Example Municipality A')) throw new Error('Demo is not clearly labelled');
-      if (document.querySelector('#screenProvincialLogin.active') || getComputedStyle(document.getElementById('phoLogout')).display !== 'none') throw new Error('Demo shows sign-in controls');
-      const period = document.getElementById('phoPeriod');
-      const total = mount.querySelector('.pho-live-metric strong').textContent;
-      period.value = 'this_week';
-      period.dispatchEvent(new Event('change',{bubbles:true}));
-      document.getElementById('phoRefresh').click();
-      if (mount.querySelector('.pho-live-metric strong').textContent === total) throw new Error('Demo period did not change');
-      if (performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.startsWith('/api/'))) throw new Error('Public PHO demo made an API request');
-      return {fictionalData:true, noApiRequests:true, filters:true};` },
+      if (!mount.textContent.includes('DEMONSTRATION') || !mount.textContent.includes('Ntsikana') ||
+          !mount.textContent.includes('18 constituency groups')) throw new Error('Full provincial demo or disclosure missing');
+      if (document.querySelector('#screenProvincialLogin.active') ||
+          getComputedStyle(document.getElementById('phoLogout')).display !== 'none')
+        throw new Error('Public PHO demo shows login controls');
+      const initial = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      if (!(initial > 0)) throw new Error('No synthetic provincial totals');
+      const region = document.getElementById('phpConstituency');
+      region.value = [...region.options].find(o=>o.textContent==='Ntsikana').value;
+      region.dispatchEvent(new Event('change',{bubbles:true}));
+      if (!mount.textContent.includes('Raymond Mhlaba') || !mount.textContent.includes('Amahlathi'))
+        throw new Error('Ntsikana municipality drill-down failed');
+      const scoped = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      if (!(scoped < initial)) throw new Error('Constituency filter did not change provincial totals');
+      document.getElementById('phpPeriod').value = '8';
+      document.getElementById('phpPeriod').dispatchEvent(new Event('change',{bubbles:true}));
+      const expanded = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      if (expanded < scoped) throw new Error('Eight-week totals cannot be below four-week totals');
+      document.getElementById('phpReset').click();
+      const query = document.getElementById('phpSearch');
+      query.value = 'Ntsikana'; query.dispatchEvent(new Event('input',{bubbles:true}));
+      if (mount.querySelectorAll('.php-record').length !== 1) throw new Error('Consti­tuency search failed');
+      if (performance.getEntriesByType('resource').some(entry=>new URL(entry.name).pathname.startsWith('/api/')))
+        throw new Error('Public PHO demo made a live API request');
+      return {fictionalData:true, allConstituencies:true, noApiRequests:true, scoped:true, period:true, search:true};` },
+  'pho-demo-phone': {vp:PHONE, path:'/pho', waitFor:'#screenProvincialDashboard.active #phpPeriod',
+    fullPage:false, actions: `const mount = document.getElementById('phoLiveContent');
+      if (!mount.textContent.includes('DEMONSTRATION') || mount.querySelectorAll('.php-record').length !== 18)
+        throw new Error('Mobile demo did not render all constituencies');
+      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2)
+        throw new Error('PHO mobile dashboard causes horizontal overflow');
+      return {mobile:true, groups:18, noOverflow:true};` },
   'pho-dedicated-phone': {vp:PHONE, path:'/pho?mode=secure', waitFor:'#screenProvincialLogin.active',
     actions: `const root = '#screenProvincialDashboard';` + serviceHelpers + `
       if (document.querySelector('.screen.active')?.id !== 'screenProvincialLogin' || document.querySelector('#phoLiveContent').children.length) throw new Error('PHO records visible before login');
