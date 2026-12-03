@@ -203,18 +203,18 @@ export const SCENARIOS = {
       if (document.querySelector('#screenProvincialLogin.active') ||
           getComputedStyle(document.getElementById('phoLogout')).display !== 'none')
         throw new Error('Public PHO demo shows login controls');
-      const initial = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      const initial = Number(mount.querySelector('.php-kpi strong').textContent.replace(/[^0-9]/g,''));
       if (!(initial > 0)) throw new Error('No synthetic provincial totals');
       const region = document.getElementById('phpConstituency');
       region.value = [...region.options].find(o=>o.textContent==='Ntsikana').value;
       region.dispatchEvent(new Event('change',{bubbles:true}));
       if (!mount.textContent.includes('Raymond Mhlaba') || !mount.textContent.includes('Amahlathi'))
         throw new Error('Ntsikana municipality drill-down failed');
-      const scoped = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      const scoped = Number(mount.querySelector('.php-kpi strong').textContent.replace(/[^0-9]/g,''));
       if (!(scoped < initial)) throw new Error('Constituency filter did not change provincial totals');
       document.getElementById('phpPeriod').value = '8';
       document.getElementById('phpPeriod').dispatchEvent(new Event('change',{bubbles:true}));
-      const expanded = Number(mount.querySelector('.php-kpi strong').textContent.replaceAll(',',''));
+      const expanded = Number(mount.querySelector('.php-kpi strong').textContent.replace(/[^0-9]/g,''));
       if (expanded < scoped) throw new Error('Eight-week totals cannot be below four-week totals');
       document.getElementById('phpReset').click();
       const query = document.getElementById('phpSearch');
