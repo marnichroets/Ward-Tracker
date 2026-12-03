@@ -1050,6 +1050,7 @@
     <section class="home-tools" aria-labelledby="homeToolsTitle">
       <h2 id="homeToolsTitle">Your workspace</h2>
       <div class="home-tool-list">
+      <button type="button" id="oversightOpen" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h4"/></svg></span><span class="home-tool-text"><strong>Oversight</strong><small>Plan or report an oversight visit</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
       <button type="button" id="serviceCouncillorOpen" class="home-tool"><span class="home-tool-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8H5l1.5-4A8 8 0 1 1 21 11.5Z"/><path d="M10 9h6M10 13h4"/></svg></span><span class="home-tool-text"><strong>Service Delivery</strong><small>Record faults and follow-ups</small></span><span class="home-tool-chevron" aria-hidden="true">›</span></button>
       </div>
     </section>
@@ -1171,6 +1172,12 @@
         </div>
       </section>
 
+      <section class="fsec" id="fOversightSection" hidden aria-labelledby="fOversightTitle">
+        <h2 class="fsec-title" id="fOversightTitle">Oversight visit</h2>
+        <div class="field"><label for="fOversightStatus">Has the visit taken place?</label><select id="fOversightStatus"><option value="planned">No — planning a visit</option><option value="completed">Yes — visit completed</option></select></div>
+        <div class="field"><label for="fOversightReason">Why are you visiting? *</label><textarea id="fOversightReason" rows="4" maxlength="1500" placeholder="Describe the issue and what you want to investigate."></textarea></div>
+        <div class="field" id="fOversightFindingsField" hidden><label for="fOversightFindings">What did you find? (Optional)</label><textarea id="fOversightFindings" rows="3" maxlength="1500" placeholder="Record your observations or agreed next steps."></textarea></div>
+      </section>
       <details class="more-details" id="fMoreDetails">
         <summary>Additional details <span>Optional</span></summary>
       <div class="field" id="fCampaignField">
@@ -1411,6 +1418,11 @@
       <button class="btn primary" id="exportSmartsheetPresenceXlsx">Download Excel</button>
     </div>
 
+    <div class="card coordinator-report-card">
+      <div class="panel-title">Oversight reports</div>
+      <div class="panel-subtitle">All oversight plans and completed visits for the selected reporting week.</div>
+      <button class="btn primary" id="adminOversightPdfBtn">Download oversight PDF</button>
+    </div>
     <div class="card coordinator-report-card">
       <div class="panel-title">Constituency calendar</div>
       <div class="panel-subtitle">Activities, meetings and service delivery milestones.</div>
@@ -1784,6 +1796,11 @@
         <div class="leader-report-actions"><button type="button" class="btn primary" id="reportWeeklyPdfBtn">Download PDF</button></div>
       </section>
 
+      <section class="leader-section leader-report-card" id="reportCardOversight">
+        <div class="leader-sectionhead"><h2>Oversight reports</h2></div>
+        <p class="leader-report-desc">Oversight plans and completed visits for the selected week, including responsible councillors, dates, venues and reasons.</p>
+        <div class="leader-report-actions"><button type="button" class="btn primary" id="leaderOversightPdfBtn">Download oversight PDF</button></div>
+      </section>
       <section class="leader-section leader-report-card" id="reportCardTrend">
         <div class="leader-sectionhead"><h2>Activity Trend Report</h2></div>
         <p class="leader-report-desc">See how activity, canvassing and councillor participation have changed across recent weeks.</p>
@@ -2297,6 +2314,7 @@ function addOtherParticipantInput(value){
   $('fOtherParticipants').appendChild(wrap);
 }
 function resetActivityExtras(entry){
+  resetOversightFields(entry);
   preservedParticipantIds = (entry && entry.participant_ids) || [];
   const others = (entry && entry.other_participants) || [];
   evidencePhotos = (entry && entry.evidence_photos) ? entry.evidence_photos.slice() : [];
@@ -2676,7 +2694,7 @@ function renderWeekList(){
     html += `<div class="actrow${justSaved ? (entry.isPending ? ' justsaved waiting' : ' justsaved') : ''}" data-key="${escapeHtml(entry.id)}" role="button" tabindex="0">
       <div class="aleft">
         <div class="aday">${escapeHtml(when)}</div>
-        <div class="atype">${escapeHtml(entry.type_display || entry.type)}</div>
+        <div class="atype">${escapeHtml(entry.type_display || entry.type)}${entry.oversight_status ? ' · ' + (entry.oversight_status === 'completed' ? 'Visit completed' : 'Visit planned') : ''}</div>
         ${entry.venue?'<div class="anote">'+escapeHtml(entry.venue)+'</div>':''}
         ${entry.notes?'<div class="anote">'+escapeHtml(entry.notes)+'</div>':''}
         ${extras.length?'<div class="anote">'+escapeHtml(extras.join(' · '))+'</div>':''}
@@ -2750,6 +2768,7 @@ $('addBackBtn').onclick = (e)=>{
 // Week banner, "When?" week tag and Save label all name the week the
 // activity will be saved to — the candidate never has to infer it.
 function saveButtonLabel(){
+  if(isOversightForm()) return editingKey || editingPendingLocalId ? "Save oversight changes" : "Save oversight visit";
   if(editingKey || editingPendingLocalId) return 'Save changes';
   if(activeCampaign) return 'Save campaign activity';
   return selectedWeekKey === NEXT_WEEK_KEY ? 'Save to next week' : 'Save to this week';
@@ -2841,6 +2860,7 @@ function clearAddStatus(){
 // returnView where Back goes. The date is always reset into that week —
 // never carried over from a previous form.
 function openAddScreen(weekKey, returnView){
+  oversightShortcut = false;
   if(weekKey) selectedWeekKey = weekKey;
   addReturnTo = {view: returnView === 'overview' ? 'overview' : 'list', weekKey: selectedWeekKey};
   activeCampaign = null;
@@ -2868,8 +2888,38 @@ function openAddScreen(weekKey, returnView){
 $('addBtn').onclick = ()=>openAddScreen(selectedWeekKey, 'list');
 $('addThisWeekBtn').onclick = ()=>openAddScreen(CURRENT_WEEK_KEY, 'overview');
 $('addNextWeekBtn').onclick = ()=>openAddScreen(NEXT_WEEK_KEY, 'overview');
+let oversightShortcut = false;
+function isOversightForm(){
+  return !activeCampaign && ['oversight','oversight visit'].includes(($('fActivity')?.value || '').trim().toLowerCase());
+}
+function resetOversightFields(entry){
+  $('fOversightStatus').value = entry?.oversight_status === 'completed' ? 'completed' : 'planned';
+  $('fOversightReason').value = entry?.oversight_status ? (entry.notes || '') : (entry && ['oversight','oversight visit'].includes(legacyActivityText(entry).toLowerCase()) ? entry.notes || '' : '');
+  $('fOversightFindings').value = entry?.oversight_findings || '';
+  updateOversightFields();
+}
+function updateOversightFields(){
+  const enabled = isOversightForm();
+  $('fOversightSection').hidden = !enabled;
+  $('fOversightFindingsField').hidden = !enabled || $('fOversightStatus').value !== 'completed';
+  $('fsecWhat').closest('section').hidden = enabled && oversightShortcut;
+  document.querySelector('label[for="fEndTime"]').textContent = enabled ? 'End time (optional)' : 'End time';
+}
+$('fOversightStatus').onchange = updateOversightFields;
+$('oversightOpen').onclick = ()=>{
+  openAddScreen(CURRENT_WEEK_KEY, 'overview');
+  oversightShortcut = true;
+  populateActivitySelect('Oversight');
+  $('fActivity').dispatchEvent(new Event('change',{bubbles:true}));
+  $('fEndTime').value = '';
+  $('fDate').value = WeekDates.ymdFromDate(WeekDates.sastCalendarDate());
+  refreshAddWeek();
+  updateOversightFields();
+  $('addGreet').textContent = 'Oversight visit';
+};
 
 function openAddScreenForCampaign(campaign){
+  oversightShortcut = false;
   activeCampaign = campaign;
   editingKey=null; editingPendingLocalId=null; editingOriginalEntry=null;
   selectedDay=null; selectedType=null;
@@ -2906,6 +2956,7 @@ $('doneBtn').onclick = ()=>{
 
 function openEdit(key, e){
   if(!e) return;
+  oversightShortcut = false;
   editingOriginalEntry = e;
   editingPendingLocalId = e.isPending ? e._localId : null;
   editingKey = e.isPending ? (e._op==='update' ? (e.editingKey || key) : null) : key;
@@ -2953,6 +3004,8 @@ $('fActivity').addEventListener('change', ()=>{
   } else {
     hideOtherActivityField();
   }
+  updateOversightFields();
+  $('saveBtn').textContent = saveButtonLabel();
 });
 $('addParticipantBtn').onclick = ()=>addOtherParticipantInput('');
 
@@ -3062,6 +3115,7 @@ function suggestEndTime(start, currentEnd, options){
 }
 $('fStartTime').addEventListener('change', ()=>{
   const endSel = $('fEndTime');
+  if(isOversightForm()) return;
   endSel.value = suggestEndTime($('fStartTime').value, endSel.value, Array.from(endSel.options).map(o=>o.value));
 });
 
@@ -3106,8 +3160,8 @@ $('saveBtn').onclick = async ()=>{
     showAddStatus(false,'Please describe the activity.', 'fOtherActivity');
     return;
   }
-  if(isNewEntry && (!startTime || !endTime)){
-    showAddStatus(false,'Please add a start and end time.', startTime ? 'fEndTime' : 'fStartTime');
+  if(isNewEntry && (!startTime || (!endTime && !isOversightForm()))){
+    showAddStatus(false,isOversightForm() ? 'Please choose the visit time.' : 'Please add a start and end time.', startTime ? 'fEndTime' : 'fStartTime');
     return;
   }
   if(startTime && endTime && endTime <= startTime){
@@ -3131,11 +3185,20 @@ $('saveBtn').onclick = async ()=>{
     : (editingOriginalEntry && selectedType === originalActivity && editingOriginalEntry.type !== OTHER_OPTION
         ? (editingOriginalEntry.type || selectedType)
         : selectedType);
-  const preservedNotes = editingOriginalEntry ? (editingOriginalEntry.notes || null) : null;
+  const oversight = isOversightForm();
+  const reason = $('fOversightReason').value.trim();
+  const visitStatus = $('fOversightStatus').value;
+  if(oversight && !reason){ showAddStatus(false,'Please explain why you are visiting.', 'fOversightReason'); return; }
+  if(oversight && visitStatus === 'completed' && activityDate > WeekDates.ymdFromDate(WeekDates.sastCalendarDate())){
+    showAddStatus(false,'A future visit cannot be marked completed.', 'fDate'); return;
+  }
+  const preservedNotes = oversight ? reason : (editingOriginalEntry ? (editingOriginalEntry.notes || null) : null);
   const entry={
     person_id: personId, name: personName, ward: effectiveWard(), day: selectedDay,
     type: typeValue, type_display: activityDisplay,
     notes: preservedNotes,
+    oversight_status: oversight ? visitStatus : null,
+    oversight_findings: oversight && visitStatus === 'completed' ? $('fOversightFindings').value.trim() || null : null,
     week_key: selectedWeekKey, week_label: weekLabel(selectedWeekKey), activity_date: activityDate,
     start_time: startTime || null, end_time: endTime || null, venue: venue || null,
     participant_ids: selectedRosterParticipantIds(),
@@ -5388,6 +5451,17 @@ $('meetingDrop').addEventListener('keydown', e=>{
 $('reportWeeklyExcelBtn').onclick = downloadWeeklyExcelReport;
 $('reportWeeklyPdfBtn').onclick = downloadWeeklyPdfReport;
 $('reportTrendPdfBtn').onclick = downloadTrendReport;
+async function downloadOversightPdf(btn, weekKey, headers){
+  btn.disabled = true; btn.textContent = 'Generating...';
+  try{
+    const response = await fetch(API_BASE + '/api/reports/oversight.pdf?week_key=' + encodeURIComponent(weekKey), {headers});
+    if(!response.ok) throw new Error('Download failed');
+    triggerBlobDownload(await response.blob(), 'Ntsikana_Oversight_' + weekStartYmd(weekKey) + '.pdf');
+  }catch(e){ alert('Could not generate the oversight report. Please try again.'); }
+  finally { btn.disabled = false; btn.textContent = 'Download oversight PDF'; }
+}
+$('leaderOversightPdfBtn').onclick = ()=>downloadOversightPdf($('leaderOversightPdfBtn'), reportsSelectedWeekKey(), leaderHeaders());
+$('adminOversightPdfBtn').onclick = ()=>downloadOversightPdf($('adminOversightPdfBtn'), adminSelectedWeekKey, adminHeaders());
 $('leaderLogout').onclick = ()=>{
   leaderToken = null;
   localStorage.removeItem('leaderToken');

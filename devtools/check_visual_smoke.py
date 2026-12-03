@@ -39,6 +39,7 @@ EXPECTED_SCREENS = {
     "leader-inventory-desktop": "screenLeadership",
     "candidate-home-small-phone": "screenWeek",
     "candidate-add-phone": "screenAdd",
+    "oversight-submit-phone": "screenWeekList",
     "candidate-offline-synced-phone": "screenWeekList",
     "coordinator-deeplink": "screenAdmin",
     "coordinator-desktop": "screenAdmin",

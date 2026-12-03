@@ -10,7 +10,7 @@ import secrets
 import asyncio
 import time
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional, List
+from typing import Optional, List, Literal
 
 from fastapi import FastAPI, HTTPException, Depends, Header, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -96,6 +96,7 @@ import meeting_attachments
 import pdf_page_preview
 import people_directory
 import pdf_reports
+import oversight_reporting
 import activity_calendar
 import service_delivery
 import service_issues
@@ -1005,6 +1006,25 @@ def entry_doc_from_body(
             # with no photo at all is always allowed.
         elif existing_doc.get("evidence_photos") and not doc["evidence_photos"]:
             raise ValueError("Activities with photo evidence must keep at least one photo.")
+        if doc.get('oversight_status'):
+            if not oversight_reporting.is_oversight(doc):
+                raise ValueError('Oversight details apply only to oversight visits.')
+            reason = (doc.get('notes') or '').strip()
+            if not reason or len(reason) > 1500:
+                raise ValueError('Enter a reason for the oversight visit (up to 1500 characters).')
+            if not doc.get('start_time') or not doc.get('venue'):
+                raise ValueError('Enter the visit time and venue.')
+            if doc['oversight_status'] == 'completed' and date.fromisoformat(doc['activity_date']) > sast_today():
+                raise ValueError('A future visit cannot be marked completed.')
+            doc['notes'] = reason
+            doc['oversight_findings'] = (doc.get('oversight_findings') or '').strip() or None if doc['oversight_status'] == 'completed' else None
+        elif existing_doc and oversight_reporting.is_oversight(doc) and existing_doc.get('oversight_status') and 'oversight_status' not in body.model_fields_set:
+            # An older cached client must not erase the explicit visit status.
+            doc['oversight_status'] = existing_doc['oversight_status']
+            doc['oversight_findings'] = existing_doc.get('oversight_findings')
+        else:
+            doc['oversight_status'] = None
+            doc['oversight_findings'] = None
         if is_new_other_submission(doc):
             other_text = (doc.get("type_display") or "").strip()
             if not other_text:
@@ -1258,6 +1278,8 @@ class EntryIn(BaseModel):
     type: str
     type_display: str
     notes: Optional[str] = None
+    oversight_status: Optional[Literal['planned', 'completed']] = None
+    oversight_findings: Optional[str] = Field(default=None, max_length=1500)
     week_key: str
     week_label: str
     activity_date: Optional[str] = None
@@ -1313,6 +1335,8 @@ class CandidateEntryOut(BaseModel):
     type: str
     type_display: str
     notes: Optional[str] = None
+    oversight_status: Optional[Literal['planned', 'completed']] = None
+    oversight_findings: Optional[str] = None
     week_key: str
     activity_date: Optional[str] = None
     start_time: Optional[str] = None
@@ -2295,6 +2319,23 @@ async def leader_export_xlsx(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
+
+
+@app.get("/api/reports/oversight.pdf")
+async def oversight_report_pdf(week_key: str, _: bool = Depends(require_admin_or_leader)):
+    try:
+        start, end = reporting_week_start(week_key), reporting_week_end(week_key)
+        if start.weekday() != 0:
+            raise ValueError("Choose a reporting week.")
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(400, "Choose a valid reporting week.") from exc
+    entries, roster = await asyncio.gather(reporting_entries({"week_key": week_key}), reporting_roster())
+    rows = oversight_reporting.oversight_rows(entries, roster, start, end)
+    pdf = oversight_reporting.pdf_bytes(rows, start, end)
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename=Ntsikana_Oversight_{start.isoformat()}.pdf",
+        "Cache-Control": "no-store",
+    })
 
 
 @app.get("/api/leader/reports/weekly.pdf")
