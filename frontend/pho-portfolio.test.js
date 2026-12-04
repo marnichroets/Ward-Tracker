@@ -17,6 +17,12 @@ assert.equal(total(all.total.types), all.total.completed);
 assert.equal(total(all.total.trend.map(total)), all.total.completed);
 assert.ok(all.total.people > all.total.reporting);
 assert.ok(all.total.followups <= all.total.reported);
+assert.ok(all.attention.length > 0 && all.attention.length <= 5, 'attention list stays selective');
+assert.ok(all.attention.every(g => g.missing === g.data.people - g.data.reporting && g.missing > 0));
+assert.ok(all.attention.every(g => all.groups.some(group => group.key === g.key)), 'attention entries must use real synthetic groups');
+assert.deepEqual(all.attention.map(g => g.missing),
+  [...all.attention.map(g => g.missing)].sort((a,b)=>b-a), 'attention entries ranked by absolute missing participation');
+
 
 const eight = portfolio.calculate({...base, weeks: 8});
 assert.ok(eight.total.completed >= all.total.completed);
@@ -31,6 +37,9 @@ const n = portfolio.calculate({...base, constituency: String(ntsikana)});
 assert.equal(n.total.vds, 246, 'Ntsikana mapped VDs must match source');
 assert.equal(n.detailLevel, 'municipality');
 assert.equal(n.groups.length, 2);
+assert.ok(n.attention.every(g => ['Amahlathi','Raymond Mhlaba'].includes(g.label)),
+  'drill-down attention reflects selected constituency only');
+
 assert.deepEqual(n.groups.map(g => g.label).sort(), ['Amahlathi', 'Raymond Mhlaba']);
 assert.equal(total(n.groups.map(g => g.data.completed)), n.total.completed);
 assert.equal(n.total.completed, synthetic.aggregate(synthetic.rows.filter(r => r.name === 'Ntsikana'), 4).completed);
@@ -60,6 +69,16 @@ for (const s of [base, {...base, weeks:8}, {...base, constituency:String(ntsikan
   assert.match(markup, /phpReset/);
   assert.match(markup, /phpSearch/);
   assert.match(markup, /phpSort/);
+  assert.match(markup, /Provincial leadership briefing|Leadership briefing/i);
+  assert.match(markup, /Reporting attention/);
+  assert.match(markup, /Reporting participation/);
+  assert.match(markup, /id="phpAttention"/);
+  assert.match(markup, /id="phpOverview"/);
+  assert.match(markup, /href="#phpBreakdown"/);
+  assert.match(markup, /This is a demonstration prioritisation/);
+  assert.equal((markup.match(/class="php-kpi(?: php-kpi-featured)?"/g)||[]).length, 4,
+    'headline shows only four core constituency-leader-style KPIs');
+
   assert.doesNotMatch(markup, /Private Candidate Name|Private Resident Address|Bearer |\/api\/pho\//);
 }
 const escaped = portfolio.render({...base, search:'"><script>alert(1)</script>'});
