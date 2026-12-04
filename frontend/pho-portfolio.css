@@ -205,3 +205,40 @@
  .php-attention .php-panel-header{flex-wrap:wrap}
  .php-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* PHO operational calendar and reporting workspace */
+.php-calendar,.php-reports{margin:0 0 17px;scroll-margin-top:18px}
+.php-calendar .php-panel-header{align-items:end}
+.php-calendar .php-field{min-width:205px}
+.php-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.php-calendar-day{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;min-height:106px;background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:13px 11px;color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.php-calendar-day:hover{background:#eef5fc}
+.php-calendar-day.selected{background:#eaf3fe;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.php-calendar-day strong{font-size:12px;color:var(--ink-2)}
+.php-calendar-day span{font-size:15px;font-weight:800;color:var(--navy)}
+.php-calendar-day small{font-size:11px;color:var(--ink-3);line-height:1.3}
+.php-calendar-subhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0 10px;color:var(--navy);font-size:13px}
+.php-calendar-subhead button{border:0;background:transparent;color:var(--blue);font-weight:750;cursor:pointer;min-height:36px}
+.php-detail-table{width:100%;border-collapse:collapse;min-width:640px;font-size:12.5px;line-height:1.45}
+.php-detail-table th{background:#f3f7fb;color:var(--ink-2);font-size:11px;text-align:left;font-weight:800;white-space:nowrap}
+.php-detail-table :is(th,td){border-bottom:1px solid var(--line-soft);padding:12px 13px;vertical-align:top}
+.php-detail-table td{color:var(--ink-2)}
+.php-detail-table td strong{color:var(--navy)}
+.php-detail-table td small{display:block;color:var(--ink-3);margin-top:3px}
+.php-detail-table tbody tr:last-child td{border-bottom:none}
+.php-report-actions{display:flex;gap:8px;flex-wrap:wrap}
+.php-report-actions button{background:#fff;border:1px solid #b2c7df;color:var(--blue);border-radius:8px;min-height:40px;padding:9px 12px;font-size:12px;font-weight:750;cursor:pointer}
+.php-report-actions button:hover{background:#edf5fd}
+.php-calendar-day:focus-visible,.php-report-actions button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:800px){
+ .php-calendar-days{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .php-calendar .php-panel-header,.php-reports .php-panel-header{flex-wrap:wrap}
+}
+@media(max-width:550px){
+ .php-calendar-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .php-calendar-day{min-height:85px}
+ .php-calendar .php-field{width:100%}
+ .php-report-actions{width:100%}
+ .php-report-actions button{flex:1 1 145px}
+ .php-calendar-subhead{align-items:flex-start}
+}
