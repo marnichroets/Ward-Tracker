@@ -10,8 +10,8 @@
   const geography = source.geography;
   const rows = source.rows;
   const aggregate = source.aggregate;
-  const TYPES = ['Meetings', 'Canvassing', 'Presence'];
-  const COLORS = ['#2568ae', '#1f8a70', '#d19a42'];
+  const TYPES = ['Meetings', 'Canvassing', 'Presence', 'Oversight'];
+  const COLORS = ['#2568ae', '#1f8a70', '#d19a42', '#7b65a5'];
   const fmt = n => Number(n || 0).toLocaleString('en-ZA');
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -152,7 +152,7 @@
 
   function render(state) {
     const d = calculate(state), a = d.total;
-    const completion = a.completed ? a.types.map(n => Math.round(n * 100 / a.completed)) : [0, 0, 0];
+    const completion = a.completed ? a.types.map(n => Math.round(n * 100 / a.completed)) : [0, 0, 0, 0];
     const where = d.constituency ? d.heading : '18 constituent geographic groups';
     const notice = '<div class="php-notice" role="note"><strong>DEMONSTRATION · FICTIONAL DATA</strong>' +
       '<span>All activities, reporting figures, issues and people are invented. Geographic grouping is research-based and not PHO-approved.</span></div>';
