@@ -132,3 +132,35 @@ def test_oversight_location_requires_both_fields_if_either_given(app):
                      {"oversight_municipality": "Raymond Mhlaba", "oversight_ward": "not a ward"}):
         response = client.post("/api/entries", json={**base, **location})
         assert response.status_code == 400, (location, response.text)
+
+
+def test_oversight_pdf_displays_existing_councillor_titles_without_changing_identity():
+    start, end = date(2026, 11, 30), date(2026, 12, 6)
+    roster = [
+        {"name": "Thulani Dasa", "name_slug": "thulani-dasa", "ward": "Ward 3", "municipality": "Raymond Mhlaba", "actual_ward": "Ward 3"},
+        {"name": "Mavis Krishi", "name_slug": "mavis-krishi", "ward": "Ward 9", "municipality": "Amahlathi", "actual_ward": "Ward 9"},
+        {"name": "Synthetic person", "name_slug": "synthetic-person", "ward": "Ward 1", "municipality": "Amahlathi", "actual_ward": "Ward 1"},
+    ]
+    entries = [
+        {"person_id": p["name_slug"], "name": p["name"], "ward": p["actual_ward"],
+         "type": "Oversight", "activity_date": "2026-12-02", "start_time": "10:00",
+         "venue": "Synthetic hall", "notes": "Synthetic inspection", "oversight_status": "completed"}
+        for p in roster
+    ]
+    rows = oversight_rows(entries, roster, start, end)
+    by_name = {r["name"]: r for r in rows}
+    assert "Thulani Dasa (CLLR)" in by_name
+    assert "Mavis Krishi (CLLR)" in by_name
+    assert "Synthetic person" in by_name
+    assert all(p["name"] in {"Thulani Dasa", "Mavis Krishi", "Synthetic person"} for p in roster)
+    report = " ".join(page.extract_text() for page in PdfReader(BytesIO(pdf_bytes(rows, start, end))).pages)
+    assert "Thulani Dasa (CLLR)" in report
+    assert "Mavis Krishi (CLLR)" in report
+    assert "Synthetic person" in report
+
+
+def test_oversight_titles_are_not_duplicated_for_existing_suffixes():
+    from oversight_reporting import oversight_councillor_display_name
+    assert oversight_councillor_display_name("Thulani Dasa") == "Thulani Dasa (CLLR)"
+    assert oversight_councillor_display_name("Thulani Dasa (CLLR)") == "Thulani Dasa (CLLR)"
+    assert oversight_councillor_display_name("Unknown visitor") == "Unknown visitor"
