@@ -242,3 +242,11 @@
  .php-report-actions button{flex:1 1 145px}
  .php-calendar-subhead{align-items:flex-start}
 }
+
+/* Three clear PHO workspaces replace long page-jump navigation. */
+.php-tabs{gap:5px;background:#f3f6fa;border:1px solid var(--line);padding:5px;border-radius:10px;margin:0 0 17px}
+.php-tabs button{flex:1;background:transparent;border:0;border-radius:7px;padding:12px 15px;min-height:45px;color:var(--ink-2);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.php-tabs button:hover{background:#e5eef8;color:var(--navy)}
+.php-tabs button.selected{color:var(--navy);background:#fff;box-shadow:0 1px 4px rgba(20,50,85,.12)}
+.php-tabs button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:550px){.php-tabs button{font-size:12px;padding:11px 7px}.php-tabs{gap:1px}}
