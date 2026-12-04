@@ -33,8 +33,10 @@ def oversight_rows(entries, roster, start, end):
         if not is_reportable_activity(entry) or not is_oversight(entry) or not day or not start <= day <= end:
             continue
         owner = lr.entry_owner(entry, context) or {}
-        municipality = owner.get("municipality") or lr.municipality_from_text(entry.get("ward"))
-        ward = lr.assigned_ward_display_for_entry(entry, context)
+        # An oversight visit may occur outside the councillor's assigned area.
+        # For older entries without explicit visit fields, retain legacy reporting.
+        municipality = entry.get("oversight_municipality") or owner.get("municipality") or lr.municipality_from_text(entry.get("ward"))
+        ward = entry.get("oversight_ward") or lr.assigned_ward_display_for_entry(entry, context)
         status = entry.get("oversight_status")
         rows.append({
             "municipality": municipality or "Not recorded", "ward": ward or "Not recorded",
