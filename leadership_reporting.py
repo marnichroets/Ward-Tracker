@@ -282,6 +282,19 @@ OFFICIAL_WARD_COUNTS: dict[str, int] = {
 }
 
 
+def recorded_oversight_municipality(doc: dict) -> str:
+    """An oversight visit may take place outside its author's roster area.
+
+    Only the separately validated oversight-specific field changes location
+    attribution. Legacy and ordinary activities continue to use the roster.
+    """
+    activity = str(doc.get("type_display") or doc.get("type") or "").strip().casefold()
+    if activity not in {"oversight", "oversight visit"}:
+        return ""
+    municipality = str(doc.get("oversight_municipality") or "").strip()
+    return municipality if municipality in OFFICIAL_WARD_COUNTS else ""
+
+
 def official_ward_keys(municipality: str) -> list[str]:
     count = OFFICIAL_WARD_COUNTS.get(municipality)
     if not count:
@@ -473,7 +486,7 @@ def build_roster_context(roster: Iterable[dict], entries: Iterable[dict]) -> dic
             continue
         person_id = str(doc.get("person_id") or slugify(str(doc.get("name") or "")))
         owner = by_person_id.get(person_id)
-        municipality = (owner or {}).get("municipality") or ""
+        municipality = recorded_oversight_municipality(doc) or (owner or {}).get("municipality") or ""
         by_ward.setdefault(ward_key(municipality, explicit_ward), [])
 
     # Every officially-numbered ward of a municipality actually represented
@@ -554,14 +567,15 @@ def assigned_ward_for_entry(doc: dict, context: dict) -> str:
     """Returns the composite municipality::ward key this entry counts
     against — never a bare ward number — so activities from two different
     municipalities' same-numbered wards can never be grouped together.
-    Municipality always comes from the entry's own author (a person belongs
-    to exactly one municipality); the ward itself comes from the entry's own
-    explicit text when present, else the author's single confirmed ward. A
+    Municipality normally comes from the entry's author, except an
+    explicitly validated oversight location where the visit happened in
+    another municipality. The ward comes from the entry's explicit text
+    when present, else the author's single confirmed ward. A
     multi-ward candidate's entry with no explicit ward text is deliberately
     left unassigned here — one activity must never be silently counted
     against every ward a multi-ward candidate holds."""
     owner = entry_owner(doc, context)
-    municipality = (owner or {}).get("municipality") or municipality_from_text(doc.get("ward"))
+    municipality = recorded_oversight_municipality(doc) or (owner or {}).get("municipality") or municipality_from_text(doc.get("ward"))
     explicit = actual_ward_from_text(doc.get("ward"))
     if explicit:
         return ward_key(municipality, explicit)
@@ -588,9 +602,7 @@ def ward_matches_filter(doc: dict, ward: Optional[str], context: dict) -> bool:
 def municipality_matches_filter(doc: dict, municipality: Optional[str], context: dict) -> bool:
     if not municipality:
         return True
-    owner = entry_owner(doc, context)
-    doc_municipality = (owner or {}).get("municipality") or municipality_from_text(doc.get("ward"))
-    return doc_municipality == municipality
+    return entry_municipality(doc, context) == municipality
 
 
 def filter_entries(
@@ -1278,7 +1290,7 @@ def latest_activity(
             "id": str(doc.get("id") or ""),
             "person_id": str(doc.get("person_id") or ""),
             "candidate": str(doc.get("name") or ""),
-            "municipality": (owner or {}).get("municipality") or "",
+            "municipality": entry_municipality(doc, context),
             "ward": assigned_ward or UNASSIGNED_WARD,
             "stored_area": ward_label(doc.get("ward")),
             "activity": entry_activity_text(doc),
@@ -1472,7 +1484,7 @@ def is_captured(doc: dict) -> bool:
 def entry_municipality(doc: dict, context: dict) -> str:
     """Same attribution rule municipality_matches_filter uses."""
     owner = entry_owner(doc, context)
-    return (owner or {}).get("municipality") or municipality_from_text(doc.get("ward"))
+    return recorded_oversight_municipality(doc) or (owner or {}).get("municipality") or municipality_from_text(doc.get("ward"))
 
 
 def weekly_operational_trend(
