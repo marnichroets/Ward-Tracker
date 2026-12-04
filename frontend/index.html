@@ -1186,11 +1186,26 @@
           <select id="fWardChoice"><option value="">Select ward</option></select>
           <div class="fieldhelp">You're confirmed to more than one ward — choose which ward this activity is for.</div>
         </div>
+        <div class="fieldgrid" id="fOversightAreaFields" hidden>
+          <div class="field">
+            <label for="fOversightMunicipality">Municipality of oversight visit *</label>
+            <select id="fOversightMunicipality">
+              <option value="">Select municipality</option>
+              <option value="Amahlathi">Amahlathi</option>
+              <option value="Raymond Mhlaba">Raymond Mhlaba</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fOversightWard">Ward being visited *</label>
+            <select id="fOversightWard"><option value="">Select municipality first</option></select>
+          </div>
+          <div class="fieldhelp" style="grid-column:1/-1">Oversight can be recorded in any ward in either Ntsikana municipality. Your assigned wards remain unchanged.</div>
+        </div>
         <div class="field">
           <label for="fVenue">Location / Venue *</label>
           <input type="text" id="fVenue" placeholder="Enter venue or area">
           <div class="quickpicks" id="fVenueChips" role="group" aria-label="Places you used recently" hidden></div>
-          <div class="fieldhelp">Enter the specific place where this activity will take place within your municipality.</div>
+          <div class="fieldhelp" id="fVenueHelp">Enter the specific place where this activity will take place within your municipality.</div>
         </div>
       </section>
 
@@ -2028,6 +2043,8 @@ function confirmedWardsFor(person){
   return person.actual_ward ? [person.actual_ward] : [];
 }
 function effectiveWard(){
+  // Oversight records the ward visited, not necessarily a roster ward.
+  if(isOversightForm()) return $('fOversightWard').value;
   return personConfirmedWards.length > 1 ? $('fWardChoice').value : personWard;
 }
 // What the candidate SEES as their ward and municipality — display only;
@@ -2720,6 +2737,7 @@ function renderWeekList(){
     const photos = (entry.evidence_photos || []).length;
     if(helpers) extras.push(helpers === 1 ? '1 helper' : helpers + ' helpers');
     if(photos) extras.push(photos === 1 ? '1 photo' : photos + ' photos');
+    if(entry.oversight_municipality) extras.unshift(entry.oversight_municipality + ' · ' + (entry.ward || 'Ward not recorded'));
     const when = [dayWithDate(entryWeekKey(entry), entry.day), formatTimeRange(entry.start_time, entry.end_time)].filter(Boolean).join(' · ');
     const justSaved = fb && fb.id && fb.id === entry.id;
     html += `<div class="actrow${justSaved ? (entry.isPending ? ' justsaved waiting' : ' justsaved') : ''}" data-key="${escapeHtml(entry.id)}" role="button" tabindex="0">
@@ -2925,7 +2943,25 @@ let oversightShortcut = false;
 function isOversightForm(){
   return !activeCampaign && ['oversight','oversight visit'].includes(($('fActivity')?.value || '').trim().toLowerCase());
 }
+// Keep the shared activity form unchanged for ordinary and campaign work.
+function populateOversightWards(selectedWard){
+  const counts = {Amahlathi:14, 'Raymond Mhlaba':21};
+  const count = counts[$('fOversightMunicipality').value] || 0;
+  $('fOversightWard').innerHTML = '<option value="">Select ward</option>' +
+    Array.from({length:count}, (_,i)=>'Ward '+(i+1)).map(w=>
+      '<option value="'+w+'">'+w+'</option>').join('');
+  const selected = String(selectedWard || '');
+  $('fOversightWard').value = Array.from($('fOversightWard').options).some(o=>o.value===selected) ? selected : '';
+}
+function resetOversightAreaFields(entry){
+  const allowed = ['Amahlathi','Raymond Mhlaba'];
+  const requested = entry?.oversight_municipality || personArea.municipality || '';
+  $('fOversightMunicipality').value = allowed.includes(requested) ? requested : '';
+  populateOversightWards(entry ? entry.ward : '');
+}
+$('fOversightMunicipality').addEventListener('change', ()=>populateOversightWards(''));
 function resetOversightFields(entry){
+  resetOversightAreaFields(entry);
   $('fOversightStatus').value = entry?.oversight_status === 'completed' ? 'completed' : 'planned';
   $('fOversightReason').value = entry?.oversight_status ? (entry.notes || '') : (entry && ['oversight','oversight visit'].includes(legacyActivityText(entry).toLowerCase()) ? entry.notes || '' : '');
   $('fOversightFindings').value = entry?.oversight_findings || '';
@@ -2936,6 +2972,12 @@ function updateOversightFields(){
   $('fOversightSection').hidden = !enabled;
   $('fOversightFindingsField').hidden = !enabled || $('fOversightStatus').value !== 'completed';
   $('fsecWhat').closest('section').hidden = enabled && oversightShortcut;
+  $('fOversightAreaFields').hidden = !enabled;
+  $('fAreaContext').hidden = enabled || !(personArea.ward || personArea.municipality);
+  $('fWardChoiceField').hidden = enabled || personConfirmedWards.length <= 1;
+  $('fVenueHelp').textContent = enabled
+    ? 'Enter the specific place being visited, even if it is outside your assigned wards.'
+    : 'Enter the specific place where this activity will take place within your municipality.';
   document.querySelector('label[for="fEndTime"]').textContent = enabled ? 'End time (optional)' : 'End time';
 }
 $('fOversightStatus').onchange = updateOversightFields;
@@ -3024,6 +3066,7 @@ function openEdit(key, e){
   renderDayChips();
   updateRepeatVisibility();
   updateAddScreenWardAndBack();
+  updateOversightFields(); // Re-hide roster-only context after editing an oversight visit.
   $('deleteBtn').style.display='block';
   clearAddStatus();
   showCandidateScreen('screenAdd');
@@ -3183,7 +3226,16 @@ $('saveBtn').onclick = async ()=>{
     showAddStatus(false,'Please choose an activity.', 'fActivity');
     return;
   }
-  if(personConfirmedWards.length > 1 && !$('fWardChoice').value){
+  const oversight = isOversightForm();
+  if(oversight && !$('fOversightMunicipality').value){
+    showAddStatus(false,'Please select the municipality being visited.', 'fOversightMunicipality');
+    return;
+  }
+  if(oversight && !$('fOversightWard').value){
+    showAddStatus(false,'Please select the ward being visited.', 'fOversightWard');
+    return;
+  }
+  if(!oversight && personConfirmedWards.length > 1 && !$('fWardChoice').value){
     showAddStatus(false,'Please select which ward this activity is for.', 'fWardChoice');
     return;
   }
@@ -3218,7 +3270,6 @@ $('saveBtn').onclick = async ()=>{
     : (editingOriginalEntry && selectedType === originalActivity && editingOriginalEntry.type !== OTHER_OPTION
         ? (editingOriginalEntry.type || selectedType)
         : selectedType);
-  const oversight = isOversightForm();
   const reason = oversight ? $('fOversightReason').value.trim() : '';
   const visitStatus = oversight ? $('fOversightStatus').value : null;
   if(oversight && !reason){ showAddStatus(false,'Please explain why you are visiting.', 'fOversightReason'); return; }
@@ -3230,6 +3281,7 @@ $('saveBtn').onclick = async ()=>{
     person_id: personId, name: personName, ward: effectiveWard(), day: selectedDay,
     type: typeValue, type_display: activityDisplay,
     notes: preservedNotes,
+    oversight_municipality: oversight ? $('fOversightMunicipality').value : null,
     oversight_status: oversight ? visitStatus : null,
     oversight_findings: oversight && visitStatus === 'completed' ? $('fOversightFindings').value.trim() || null : null,
     week_key: selectedWeekKey, week_label: weekLabel(selectedWeekKey), activity_date: activityDate,
