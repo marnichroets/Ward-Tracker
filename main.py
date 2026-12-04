@@ -393,7 +393,15 @@ async def resolve_and_canonicalize_person(body: "EntryIn") -> None:
     if not roster_person or roster_person.get("active") is False:
         raise HTTPException(400, "Please select an active name from the roster.")
     body.name = roster_person["name"]
-    body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
+    # The roster ward remains the owner/assignment ward for all activities.
+    # Oversight location is stored separately and never grants ward access.
+    confirmed = roster_confirmed_wards(roster_person)
+    if oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}) and len(confirmed) > 1 and not body.ward:
+        # This value identifies the councillor's roster assignment, not the
+        # oversight destination. A visit outside their wards is allowed.
+        body.ward = confirmed[0]
+    else:
+        body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
     body.person_id = roster_person["name_slug"]
 
 
@@ -1012,6 +1020,26 @@ def entry_doc_from_body(
             doc['oversight_findings'] = existing_doc.get('oversight_findings')
             if doc.get('notes') is None:
                 doc['notes'] = existing_doc.get('notes')
+        if existing_doc and oversight_reporting.is_oversight(doc):
+            # Older clients can edit existing oversight records without deleting
+            # the explicitly captured visit location.
+            for key in ('oversight_municipality', 'oversight_ward'):
+                if key not in body.model_fields_set:
+                    doc[key] = existing_doc.get(key)
+        if doc.get('oversight_municipality') or doc.get('oversight_ward'):
+            if not oversight_reporting.is_oversight(doc):
+                raise ValueError('Oversight location applies only to oversight visits.')
+            municipality = str(doc.get('oversight_municipality') or '').strip()
+            ward = str(doc.get('oversight_ward') or '').strip()
+            if not municipality or not ward:
+                raise ValueError('Choose both a municipality and ward for the oversight visit.')
+            if len(municipality) > 120 or not re.fullmatch(r'[A-Za-z][A-Za-z .()/-]*', municipality):
+                raise ValueError('Enter a valid oversight municipality.')
+            match = re.fullmatch(r'(?:Ward\s*)?0*([1-9][0-9]{0,2})', ward, re.IGNORECASE)
+            if not match:
+                raise ValueError('Enter a valid oversight ward number (1–999).')
+            doc['oversight_municipality'] = municipality
+            doc['oversight_ward'] = f'Ward {int(match.group(1))}'
         if doc.get('oversight_status'):
             if not oversight_reporting.is_oversight(doc):
                 raise ValueError('Oversight details apply only to oversight visits.')
@@ -1027,6 +1055,9 @@ def entry_doc_from_body(
         else:
             doc['oversight_status'] = None
             doc['oversight_findings'] = None
+        if not oversight_reporting.is_oversight(doc):
+            doc['oversight_municipality'] = None
+            doc['oversight_ward'] = None
         if is_new_other_submission(doc):
             other_text = (doc.get("type_display") or "").strip()
             if not other_text:
@@ -1282,6 +1313,8 @@ class EntryIn(BaseModel):
     notes: Optional[str] = None
     oversight_status: Optional[Literal['planned', 'completed']] = None
     oversight_findings: Optional[str] = Field(default=None, max_length=1500)
+    oversight_municipality: Optional[str] = Field(default=None, max_length=120)
+    oversight_ward: Optional[str] = Field(default=None, max_length=24)
     week_key: str
     week_label: str
     activity_date: Optional[str] = None
@@ -1339,6 +1372,8 @@ class CandidateEntryOut(BaseModel):
     notes: Optional[str] = None
     oversight_status: Optional[Literal['planned', 'completed']] = None
     oversight_findings: Optional[str] = None
+    oversight_municipality: Optional[str] = None
+    oversight_ward: Optional[str] = None
     week_key: str
     activity_date: Optional[str] = None
     start_time: Optional[str] = None

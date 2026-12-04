@@ -80,3 +80,55 @@ def test_previous_week_activity_and_oversight_are_reported_in_original_week(app)
     older = day - timedelta(days=7)
     old_wk, old_day = week_key_and_day_for_date(older)
     assert client.post("/api/entries", json={**body,"activity_date":older.isoformat(),"week_key":old_wk,"day":old_day}).status_code == 400
+
+
+def test_cross_municipality_oversight_uses_visit_location_not_home_roster(app):
+    client, people, store = app
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]), "municipality": "Amahlathi", "actual_ward": "Ward 4"}
+    main.roster_col.docs[0] = person
+    wk = current_week_key()
+    day = reporting_week_start(wk)
+    body = dict(person_id=person["name_slug"], name=person["name"], ward="Ward 99",
+                day="mon", type="Oversight", type_display="Oversight",
+                notes="Check fictional clinic", oversight_status="planned",
+                oversight_municipality="Raymond Mhlaba", oversight_ward="Ward 12",
+                week_key=wk, week_label=format_week_label(wk), activity_date=day.isoformat(),
+                start_time="10:00", venue="Fictional clinic")
+    result = client.post("/api/entries", json=body)
+    assert result.status_code == 200, result.text
+    saved = result.json()
+    assert saved["oversight_municipality"] == "Raymond Mhlaba"
+    assert saved["oversight_ward"] == "Ward 12"
+    # The home ward is still backend-derived, never the client's invented Ward 99.
+    assert main.entries_col.docs[0]["ward"] == "Ward 4"
+    rows = oversight_rows(main.entries_col.docs, main.roster_col.docs, day, day)
+    assert len(rows) == 1
+    assert rows[0]["municipality"] == "Raymond Mhlaba" and rows[0]["ward"] == "Ward 12"
+
+    ordinary = {**body, "type": "Door to Door", "type_display": "Door to Door",
+                "oversight_status": None, "oversight_municipality": "Raymond Mhlaba",
+                "oversight_ward": "Ward 12", "end_time": "11:00"}
+    rejected = client.post("/api/entries", json=ordinary)
+    assert rejected.status_code == 400, rejected.text
+
+    edited = client.put("/api/entries/" + saved["id"], json={**body, "oversight_ward": "7"})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["oversight_ward"] == "Ward 7"
+    assert edited.json()["oversight_municipality"] == "Raymond Mhlaba"
+
+
+def test_oversight_location_requires_both_fields_if_either_given(app):
+    client, people, store = app
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]), "municipality": "Amahlathi", "actual_ward": "Ward 4"}
+    main.roster_col.docs[0] = person
+    wk = current_week_key()
+    day = reporting_week_start(wk)
+    base = dict(person_id=person["name_slug"], name=person["name"], ward="Ward 4",
+                day="mon", type="Oversight", type_display="Oversight", notes="Visit",
+                oversight_status="planned", week_key=wk, week_label=format_week_label(wk),
+                activity_date=day.isoformat(), start_time="10:00", venue="Fictional hall")
+    for location in ({"oversight_municipality": "Raymond Mhlaba"},
+                     {"oversight_ward": "Ward 9"},
+                     {"oversight_municipality": "Raymond Mhlaba", "oversight_ward": "not a ward"}):
+        response = client.post("/api/entries", json={**base, **location})
+        assert response.status_code == 400, (location, response.text)
