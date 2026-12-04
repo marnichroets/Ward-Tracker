@@ -45,8 +45,12 @@
         sort === 'reporting' ? b.data.rate - a.data.rate || a.label.localeCompare(b.label) :
         b.data.completed - a.data.completed || a.label.localeCompare(b.label));
     const allIssues = total.reported;
+    const attention = groups.filter(g => g.data.people > g.data.reporting)
+      .map(g => ({...g, missing: g.data.people - g.data.reporting}))
+      .sort((a, b) => b.missing - a.missing || a.label.localeCompare(b.label))
+      .slice(0, 5);
     return {weeks, constituency, municipality, total, groups, visible: sorted, detailLevel,
-      municipalityOptions, allIssues,
+      municipalityOptions, allIssues, attention,
       heading: municipality ? municipality : constituency ? labelOf(constituency) : 'Eastern Cape',
       context: constituency ? labelOf(constituency) : 'All demonstration constituencies'};
   }
@@ -115,10 +119,18 @@
       '<option value="">All municipalities</option>' + towns + '</select></div>' +
       '<button type="button" class="php-reset" id="phpReset">Clear filters</button></section>';
 
-    const summary = '<p class="php-summary">Across <b>' + esc(where) + '</b>, <strong>' +
-      fmt(a.completed) + ' activities</strong> were completed by <strong>' + fmt(a.reporting) +
-      ' of ' + fmt(a.people) + '</strong> sample councillors. <strong>' + fmt(a.planned) +
-      '</strong> additional activities are planned. All figures are simulated.</p>';
+    const missingTotal = Math.max(0, a.people - a.reporting);
+    const summary = '<section class="php-brief" aria-label="Provincial leadership briefing">' +
+      '<div class="php-brief-copy"><span class="php-brief-kicker">Leadership briefing · sample figures</span>' +
+      '<h2>' + esc(d.constituency ? d.heading : 'Eastern Cape') + ' reporting at a glance</h2>' +
+      '<p>Across <strong>' + esc(where) + '</strong>, <strong>' + fmt(a.reporting) +
+      ' of ' + fmt(a.people) + '</strong> fictional councillors recorded activity during the selected period.' +
+      ' <strong>' + fmt(missingTotal) + '</strong> have no completed activity in the sample.' +
+      ' These are simulated reporting figures, not actual councillor assessments.</p></div>' +
+      '<div class="php-brief-rate"><span>Reporting participation</span><strong>' + fmt(a.rate) +
+      '%</strong><div class="php-progress" role="img" aria-label="' + fmt(a.rate) +
+      ' percent reporting participation"><i style="width:' + a.rate +
+      '%"></i></div><small>' + fmt(a.reporting) + ' of ' + fmt(a.people) + ' sample councillors</small></div></section>';
 
     const headline = '<div class="php-head"><div><div class="php-eyebrow">Provincial Head Office / Eastern Cape</div>' +
       '<h1>' + esc(d.heading) + ' overview</h1><p>Activities, reporting and operational follow-up across constituencies</p></div>' +
@@ -128,11 +140,9 @@
 
     const cards = '<section class="php-kpis" aria-label="Provincial summary">' +
       kpi('Completed activities', fmt(a.completed), 'In selected demo weeks', true) +
-      kpi('Canvassing', fmt(a.types[1]), 'Completed canvassing records') +
       kpi('Councillors reporting', fmt(a.reporting) + ' / ' + fmt(a.people),
         fmt(a.rate) + '% of sample councillors') +
       kpi('Planned activities', fmt(a.planned), 'Not included in completed') +
-      kpi('Mapped voting districts', fmt(a.vds), 'Research geography · unverified') +
       kpi('Unresolved follow-ups', fmt(a.followups), 'Of ' + fmt(a.reported) + ' sample issues') + '</section>';
 
     const legend = TYPES.map((name, i) =>
@@ -177,6 +187,26 @@
         '<span class="php-record-follow"><b>' + fmt(missing) + '</b><small>not reporting</small></span>' +
         '<span class="php-record-arrow" aria-hidden="true">›</span></button>';
     }).join('');
+    const attentionRows = d.attention.map(g => {
+      const destination = d.detailLevel === 'constituency' ? 'data-php-constituency="' +
+        esc(g.key) + '"' : 'data-php-municipality="' + esc(g.key) + '"';
+      return '<button type="button" class="php-attention-row" ' + destination +
+        ' aria-label="View ' + esc(g.label) + ' sample reporting details">' +
+        '<span class="php-attention-name"><strong>' + esc(g.label) +
+        '</strong><small>' + fmt(g.data.reporting) + ' of ' + fmt(g.data.people) +
+        ' reporting</small></span><span class="php-attention-track"><span class="php-progress">' +
+        '<i style="width:' + g.data.rate + '%"></i></span><b>' + g.data.rate +
+        '%</b></span><span class="php-attention-missing">' + fmt(g.missing) +
+        ' <small>not reporting</small></span><span aria-hidden="true">›</span></button>';
+    }).join('');
+    const attentionPanel = '<section class="php-panel php-attention" id="phpAttention">' +
+      '<div class="php-panel-header"><div><h2>Reporting attention</h2>' +
+      '<p>Up to five ' + (d.detailLevel === 'constituency' ? 'constituencies' : 'municipalities') +
+      ' with the largest numbers not reporting in the sample. Select one to investigate.</p></div>' +
+      '<span class="php-subcount">' + fmt(missingTotal) + ' not reporting</span></div>' +
+      '<div class="php-attention-list">' + (attentionRows ||
+      '<p class="php-no-results">All sample councillors recorded at least one completed activity.</p>') +
+      '</div><p class="php-list-note">This is a demonstration prioritisation, not a real performance rating or risk designation.</p></section>';
     const table = '<section class="php-panel php-constituencies" id="phpBreakdown">' +
       '<div class="php-panel-header php-breakdown-head"><div><h2>' + esc(rowLabel) +
       ' breakdown</h2><p>Choose a row to drill into its simulated activity data.</p></div>' +
@@ -196,8 +226,12 @@
       esc(rowLabel.toLowerCase()) + ' results.</p>') + '</div>' +
       '<p class="php-list-note">Search filters this list only; headline totals reflect the selected constituency and municipality.</p></section>';
 
-    return '<div class="pho-portfolio">' + notice + headline + controls + summary + cards +
-      '<div class="php-visuals">' + trendPanel + mixPanel + '</div>' + table +
+    const navigation = '<nav class="php-jump" aria-label="Dashboard sections">' +
+      '<a href="#phpOverview">Overview</a><a href="#phpAttention">Reporting attention</a>' +
+      '<a href="#phpBreakdown">Constituencies & municipalities</a></nav>';
+    return '<div class="pho-portfolio">' + notice + headline + controls + navigation +
+      '<div id="phpOverview">' + summary + cards + '</div>' +
+      '<div class="php-visuals">' + trendPanel + mixPanel + '</div>' + attentionPanel + table +
       '<p class="php-source">Demonstration geography: 18 constituency groups, 33 unique municipalities and 4,979 mapped voting districts from the repository’s <b>Eastern Cape 2026 Constituency Mapping RESEARCH</b> worksheet. ' +
       'The mapping has not been PHO-approved or independently audited here. ' +
       'All people, activities, reporting rates and service issues are fictional. No live records, personal details or election results are shown.</p>' +
