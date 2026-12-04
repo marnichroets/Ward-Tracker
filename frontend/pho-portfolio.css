@@ -156,3 +156,52 @@
  .php-record-progress{grid-template-columns:minmax(40px,1fr) 36px 44px}
 }
 @media(prefers-reduced-motion:reduce){.pho-portfolio *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Provincial leadership overview: fewer primary KPIs and a clear action path. */
+.php-jump{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 5px;margin:0 0 13px;border-bottom:1px solid var(--line)}
+.php-jump a{color:var(--ink-2);background:#fff;border:1px solid var(--line);border-radius:7px;padding:9px 13px;text-decoration:none;font-size:12px;font-weight:750;line-height:1.3}
+.php-jump a:hover{background:#f3f8fd;color:var(--blue);border-color:#b8cee2}
+.php-brief{background:#f3f7fc;border:1px solid #cfdeed;border-radius:12px;display:grid;grid-template-columns:minmax(0,1fr) 225px;align-items:center;gap:28px;padding:21px 24px;margin-bottom:15px}
+.php-brief-kicker{font-size:10.5px;text-transform:uppercase;letter-spacing:.075em;color:#3d6288;font-weight:800}
+.php-brief h2{font-size:20px;line-height:1.25;color:var(--navy);margin:7px 0 8px;font-weight:800}
+.php-brief p{font-size:13.5px;line-height:1.6;color:var(--ink-2);margin:0;max-width:760px}
+.php-brief p strong{color:var(--navy)}
+.php-brief-rate{display:flex;flex-direction:column;gap:8px;border-left:1px solid #cddfeb;padding-left:24px}
+.php-brief-rate>span{font-size:12px;color:var(--ink-2);font-weight:750}
+.php-brief-rate>strong{font-size:38px;line-height:1;color:var(--navy);letter-spacing:-.035em}
+.php-brief-rate>small{font-size:11px;line-height:1.4;color:var(--ink-3)}
+.php-brief-rate .php-progress{height:10px}
+.php-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.php-kpi{min-height:128px}
+.php-attention{margin:0 0 17px}
+.php-attention-list{border-top:1px solid var(--line)}
+.php-attention-row{width:100%;border:0;border-bottom:1px solid var(--line-soft);background:white;display:grid;grid-template-columns:minmax(160px,1.6fr) minmax(140px,1fr) minmax(115px,.7fr) 20px;gap:18px;align-items:center;text-align:left;padding:13px 8px;color:var(--ink);cursor:pointer}
+.php-attention-row:hover{background:#f4f9fe}
+.php-attention-name strong{display:block;font-size:13.5px;color:var(--navy)}
+.php-attention-name small{display:block;margin-top:4px;font-size:11.5px;color:var(--ink-3)}
+.php-attention-track{display:flex;gap:12px;align-items:center}
+.php-attention-track .php-progress{flex:1;min-width:48px}
+.php-attention-track b{font-size:12px;color:var(--navy);min-width:34px;text-align:right}
+.php-attention-missing{font-size:15px;font-weight:800;color:var(--navy);text-align:right}
+.php-attention-missing small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
+.php-attention-row>span:last-child{font-size:22px;color:var(--blue);text-align:center}
+.php-jump a:focus-visible,.php-attention-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:800px){
+ .php-brief{grid-template-columns:1fr;gap:16px;padding:18px}
+ .php-brief-rate{border-left:0;border-top:1px solid #cddfeb;padding:15px 0 0}
+ .php-brief-rate>strong{font-size:31px}
+ .php-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:550px){
+ .php-jump{gap:6px}
+ .php-jump a{padding:9px 10px;font-size:11px}
+ .php-brief h2{font-size:18px}
+ .php-brief p{font-size:12.5px}
+ .php-attention-row{grid-template-columns:1fr auto;gap:9px 12px}
+ .php-attention-name{grid-column:1}
+ .php-attention-track{grid-column:1/-1;grid-row:2}
+ .php-attention-missing{grid-column:2;grid-row:1}
+ .php-attention-row>span:last-child{display:none}
+ .php-attention .php-panel-header{flex-wrap:wrap}
+ .php-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
