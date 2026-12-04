@@ -156,3 +156,113 @@
  .php-record-progress{grid-template-columns:minmax(40px,1fr) 36px 44px}
 }
 @media(prefers-reduced-motion:reduce){.pho-portfolio *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Provincial leadership overview: fewer primary KPIs and a clear action path. */
+.php-jump{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 5px;margin:0 0 13px;border-bottom:1px solid var(--line)}
+.php-jump a{color:var(--ink-2);background:#fff;border:1px solid var(--line);border-radius:7px;padding:9px 13px;text-decoration:none;font-size:12px;font-weight:750;line-height:1.3}
+.php-jump a:hover{background:#f3f8fd;color:var(--blue);border-color:#b8cee2}
+.php-brief{background:#f3f7fc;border:1px solid #cfdeed;border-radius:12px;display:grid;grid-template-columns:minmax(0,1fr) 225px;align-items:center;gap:28px;padding:21px 24px;margin-bottom:15px}
+.php-brief-kicker{font-size:10.5px;text-transform:uppercase;letter-spacing:.075em;color:#3d6288;font-weight:800}
+.php-brief h2{font-size:20px;line-height:1.25;color:var(--navy);margin:7px 0 8px;font-weight:800}
+.php-brief p{font-size:13.5px;line-height:1.6;color:var(--ink-2);margin:0;max-width:760px}
+.php-brief p strong{color:var(--navy)}
+.php-brief-rate{display:flex;flex-direction:column;gap:8px;border-left:1px solid #cddfeb;padding-left:24px}
+.php-brief-rate>span{font-size:12px;color:var(--ink-2);font-weight:750}
+.php-brief-rate>strong{font-size:38px;line-height:1;color:var(--navy);letter-spacing:-.035em}
+.php-brief-rate>small{font-size:11px;line-height:1.4;color:var(--ink-3)}
+.php-brief-rate .php-progress{height:10px}
+.php-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.php-kpi{min-height:128px}
+.php-attention{margin:0 0 17px}
+.php-attention-list{border-top:1px solid var(--line)}
+.php-attention-row{width:100%;border:0;border-bottom:1px solid var(--line-soft);background:white;display:grid;grid-template-columns:minmax(160px,1.6fr) minmax(140px,1fr) minmax(115px,.7fr) 20px;gap:18px;align-items:center;text-align:left;padding:13px 8px;color:var(--ink);cursor:pointer}
+.php-attention-row:hover{background:#f4f9fe}
+.php-attention-name strong{display:block;font-size:13.5px;color:var(--navy)}
+.php-attention-name small{display:block;margin-top:4px;font-size:11.5px;color:var(--ink-3)}
+.php-attention-track{display:flex;gap:12px;align-items:center}
+.php-attention-track .php-progress{flex:1;min-width:48px}
+.php-attention-track b{font-size:12px;color:var(--navy);min-width:34px;text-align:right}
+.php-attention-missing{font-size:15px;font-weight:800;color:var(--navy);text-align:right}
+.php-attention-missing small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
+.php-attention-row>span:last-child{font-size:22px;color:var(--blue);text-align:center}
+.php-jump a:focus-visible,.php-attention-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:800px){
+ .php-brief{grid-template-columns:1fr;gap:16px;padding:18px}
+ .php-brief-rate{border-left:0;border-top:1px solid #cddfeb;padding:15px 0 0}
+ .php-brief-rate>strong{font-size:31px}
+ .php-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:550px){
+ .php-jump{gap:6px}
+ .php-jump a{padding:9px 10px;font-size:11px}
+ .php-brief h2{font-size:18px}
+ .php-brief p{font-size:12.5px}
+ .php-attention-row{grid-template-columns:1fr auto;gap:9px 12px}
+ .php-attention-name{grid-column:1}
+ .php-attention-track{grid-column:1/-1;grid-row:2}
+ .php-attention-missing{grid-column:2;grid-row:1}
+ .php-attention-row>span:last-child{display:none}
+ .php-attention .php-panel-header{flex-wrap:wrap}
+ .php-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* PHO operational calendar and reporting workspace */
+.php-calendar,.php-reports{margin:0 0 17px;scroll-margin-top:18px}
+.php-calendar .php-panel-header{align-items:end}
+.php-calendar .php-field{min-width:205px}
+.php-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.php-calendar-day{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;min-height:106px;background:#f8fafc;border:1px solid var(--line);border-radius:9px;padding:13px 11px;color:var(--ink);cursor:pointer;text-align:left;font:inherit}
+.php-calendar-day:hover{background:#eef5fc}
+.php-calendar-day.selected{background:#eaf3fe;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.php-calendar-day strong{font-size:12px;color:var(--ink-2)}
+.php-calendar-day span{font-size:15px;font-weight:800;color:var(--navy)}
+.php-calendar-day small{font-size:11px;color:var(--ink-3);line-height:1.3}
+.php-calendar-subhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0 10px;color:var(--navy);font-size:13px}
+.php-calendar-subhead button{border:0;background:transparent;color:var(--blue);font-weight:750;cursor:pointer;min-height:36px}
+.php-detail-table{width:100%;border-collapse:collapse;min-width:640px;font-size:12.5px;line-height:1.45}
+.php-detail-table th{background:#f3f7fb;color:var(--ink-2);font-size:11px;text-align:left;font-weight:800;white-space:nowrap}
+.php-detail-table :is(th,td){border-bottom:1px solid var(--line-soft);padding:12px 13px;vertical-align:top}
+.php-detail-table td{color:var(--ink-2)}
+.php-detail-table td strong{color:var(--navy)}
+.php-detail-table td small{display:block;color:var(--ink-3);margin-top:3px}
+.php-detail-table tbody tr:last-child td{border-bottom:none}
+.php-report-actions{display:flex;gap:8px;flex-wrap:wrap}
+.php-report-actions button{background:#fff;border:1px solid #b2c7df;color:var(--blue);border-radius:8px;min-height:40px;padding:9px 12px;font-size:12px;font-weight:750;cursor:pointer}
+.php-report-actions button:hover{background:#edf5fd}
+.php-calendar-day:focus-visible,.php-report-actions button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:800px){
+ .php-calendar-days{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .php-calendar .php-panel-header,.php-reports .php-panel-header{flex-wrap:wrap}
+}
+@media(max-width:550px){
+ .php-calendar-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .php-calendar-day{min-height:85px}
+ .php-calendar .php-field{width:100%}
+ .php-report-actions{width:100%}
+ .php-report-actions button{flex:1 1 145px}
+ .php-calendar-subhead{align-items:flex-start}
+}
+
+/* Three clear PHO workspaces replace long page-jump navigation. */
+.php-tabs{gap:5px;background:#f3f6fa;border:1px solid var(--line);padding:5px;border-radius:10px;margin:0 0 17px}
+.php-tabs button{flex:1;background:transparent;border:0;border-radius:7px;padding:12px 15px;min-height:45px;color:var(--ink-2);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.php-tabs button:hover{background:#e5eef8;color:var(--navy)}
+.php-tabs button.selected{color:var(--navy);background:#fff;box-shadow:0 1px 4px rgba(20,50,85,.12)}
+.php-tabs button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:550px){.php-tabs button{font-size:12px;padding:11px 7px}.php-tabs{gap:1px}}
+
+@media print{
+  @page{size:A4 landscape;margin:12mm}
+  .pho-portfolio-mode .pho-live-appbar,.pho-portfolio .php-controls,.pho-portfolio .php-tabs,
+  .pho-portfolio .php-report-actions,.pho-portfolio .php-source{display:none!important}
+  .pho-portfolio{max-width:none;padding:0}
+  .pho-portfolio #phpOverview,.pho-portfolio #phpCalendarView{display:none!important}
+  .pho-portfolio #phpReportsView{display:block!important}
+  .pho-portfolio .php-reports{border:0;box-shadow:none;padding:0}
+  .pho-portfolio .php-report-actions{display:none!important}
+  .pho-portfolio .php-detail-table{min-width:0;font-size:10px}
+  .pho-portfolio .php-detail-table :is(th,td){padding:6px 7px}
+  .pho-portfolio .php-detail-table thead{display:table-header-group}
+  .pho-portfolio .php-detail-table tr{break-inside:avoid}
+  .pho-portfolio .php-notice{border:1px solid #999;background:#fff;color:#333}
+}

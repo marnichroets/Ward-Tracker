@@ -275,7 +275,7 @@
     ]
   ]
 ];
-  const types = ['Meetings','Canvassing','Presence'];
+  const types = ['Meetings','Canvassing','Presence','Oversight'];
   const colors = ['#245987','#668eaa','#c3a06c'];
   const fmt = n => Number(n).toLocaleString('en-ZA');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -289,7 +289,7 @@
         const participation = 65 + seed(i*83+j*17)%29;
         const active = seed(id*53+211)%100 < participation || (week<4 && seed(id*71+19)%3===0);
         const n = active ? seed(id*17+week*11)%5 : 0;
-        return Array.from({length:n},(_,k)=>({week,type:seed(id*23+week*7+k*3)%3,
+        return Array.from({length:n},(_,k)=>({week,type:seed(id*23+week*7+k*3)%4,
           planned:week===7 && (seed(id*13+k)%4===0)}));
       }).flat();
       const issues = Array.from({length:seed(id*19)%3},(_,k)=>({
