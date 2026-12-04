@@ -197,6 +197,8 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       const CURRENT_WEEK_KEY = '2026-11-08', NEXT_WEEK_KEY = '2026-11-15', LAST_WEEK_KEY = '2026-11-01';
       ${weekNameSrc}
       function $(id){ return elements[id]; }
+      // Ordinary activity form harness. Oversight visibility has a separate test.
+      function isOversightForm(){ return false; }
       ${escapeHtmlSrc}
       ${updateAddScreenWardAndBackSrc}
       updateAddScreenWardAndBack();
