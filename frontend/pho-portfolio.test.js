@@ -98,13 +98,27 @@ for (const s of [base, {...base, weeks:8}, {...base, constituency:String(ntsikan
   assert.match(markup, /Reporting participation/);
   assert.match(markup, /id="phpAttention"/);
   assert.match(markup, /id="phpOverview"/);
-  assert.match(markup, /href="#phpBreakdown"/);
+  assert.match(markup, /data-php-view="overview"/);
+  assert.match(markup, /data-php-view="calendar"/);
+  assert.match(markup, /data-php-view="reports"/);
   assert.match(markup, /This is a demonstration prioritisation/);
   assert.equal((markup.match(/class="php-kpi(?: php-kpi-featured)?"/g)||[]).length, 4,
     'headline shows only four core constituency-leader-style KPIs');
 
   assert.doesNotMatch(markup, /Private Candidate Name|Private Resident Address|Bearer |\/api\/pho\//);
 }
+for (const view of ['overview','calendar','reports']) {
+  const markup = portfolio.render({...base, view});
+  assert.match(markup, new RegExp('data-php-view="' + view + '" aria-current="page"'));
+  if (view === 'calendar') assert.match(markup, /id="phpCalendarView">/);
+  if (view === 'reports') assert.match(markup, /id="phpReportsView">/);
+  if (view === 'overview') assert.match(markup, /id="phpOverview">/);
+}
+assert.equal(portfolio.demoActivities({...base, weeks:8}).length,
+  portfolio.calculate({...base, weeks:8}).total.completed +
+  portfolio.calculate({...base, weeks:8}).total.planned,
+  'eight-week calendar and detailed records reconcile with aggregate');
+
 const escaped = portfolio.render({...base, search:'"><script>alert(1)</script>'});
 assert.doesNotMatch(escaped, /<script>alert\(1\)<\/script>/, 'search input must be HTML-escaped');
 assert.match(escaped, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
