@@ -29,10 +29,10 @@
   const csvCell = value => {
     const v = String(value == null ? '' : value);
     // Guard against spreadsheet formula injection in downloaded CSV files.
-    const safe = /^[\\s]*[=+@-]/.test(v) ? "'" + v : v;
+    const safe = /^\s*[=+@-]/.test(v) ? "'" + v : v;
     return '"' + safe.replace(/"/g, '""') + '"';
   };
-  const csv = (headers, lines) => [headers, ...lines].map(r => r.map(csvCell).join(',')).join('\\r\\n') + '\\r\\n';
+  const csv = (headers, lines) => [headers, ...lines].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 
   function demoActivities(state) {
     const weeks = safeWeeks(state.weeks), first = 8 - weeks;
