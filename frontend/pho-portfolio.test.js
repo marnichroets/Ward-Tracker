@@ -17,6 +17,22 @@ assert.equal(total(all.total.types), all.total.completed);
 assert.equal(total(all.total.trend.map(total)), all.total.completed);
 assert.ok(all.total.people > all.total.reporting);
 assert.ok(all.total.followups <= all.total.reported);
+
+const sampleActivities = portfolio.demoActivities(base);
+assert.equal(sampleActivities.length, all.total.completed + all.total.planned,
+  'calendar and activity exports reconcile with province totals');
+assert.ok(sampleActivities.length > 0 && sampleActivities.every(x => /^2026-/.test(x.date)));
+assert.ok(sampleActivities.every(x => x.councillor.startsWith('Demo councillor ')));
+assert.ok(sampleActivities.every(x => x.venue.startsWith('Fictional community venue')));
+assert.equal(sampleActivities.filter(x => x.status === 'Planned').length, all.total.planned);
+assert.equal(portfolio.demoActivities({...base, constituency: String(
+  synthetic.geography.findIndex(([name]) => name === 'Ntsikana') + 1)}).length,
+  synthetic.aggregate(synthetic.rows.filter(x => x.name === 'Ntsikana'),4).completed +
+  synthetic.aggregate(synthetic.rows.filter(x => x.name === 'Ntsikana'),4).planned);
+assert.equal(portfolio.demoReports(base).groups.length,18);
+assert.ok(portfolio.csv(['Value'], [['=2+2'], ['hello, "world"']]).includes("'=2+2"));
+assert.ok(portfolio.csv(['Value'], [['hello, "world"']]).includes('"hello, ""world"""'));
+
 assert.ok(all.attention.length > 0 && all.attention.length <= 5, 'attention list stays selective');
 assert.ok(all.attention.every(g => g.missing === g.data.people - g.data.reporting && g.missing > 0));
 assert.ok(all.attention.every(g => all.groups.some(group => group.key === g.key)), 'attention entries must use real synthetic groups');
@@ -69,6 +85,14 @@ for (const s of [base, {...base, weeks:8}, {...base, constituency:String(ntsikan
   assert.match(markup, /phpReset/);
   assert.match(markup, /phpSearch/);
   assert.match(markup, /phpSort/);
+
+  for (const id of ['phpCalendar','phpReports','phpCalendarWeek','phpDownloadSummary','phpDownloadActivities']) {
+    assert.ok(markup.includes(id), 'missing calendar/report control ' + id);
+  }
+  assert.match(markup, /Provincial activity calendar/);
+  assert.match(markup, /Provincial reports/);
+  assert.match(markup, /Fictional dated entries/);
+
   assert.match(markup, /Provincial leadership briefing|Leadership briefing/i);
   assert.match(markup, /Reporting attention/);
   assert.match(markup, /Reporting participation/);
