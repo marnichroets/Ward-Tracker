@@ -824,6 +824,7 @@ class CandidateApiExposureTests(unittest.TestCase):
     }
     CANDIDATE_FIELDS = {
         "id", "day", "type", "type_display", "notes", "oversight_status", "oversight_findings",
+        "oversight_municipality", "oversight_ward",
         "week_key", "activity_date", "start_time", "end_time", "venue",
         "participant_ids", "other_participants", "evidence_photos", "roster_participants",
     }
