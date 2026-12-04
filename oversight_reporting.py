@@ -33,7 +33,7 @@ def oversight_rows(entries, roster, start, end):
         if not is_reportable_activity(entry) or not is_oversight(entry) or not day or not start <= day <= end:
             continue
         owner = lr.entry_owner(entry, context) or {}
-        municipality = owner.get("municipality") or lr.municipality_from_text(entry.get("ward"))
+        municipality = lr.entry_municipality(entry, context)
         ward = lr.assigned_ward_display_for_entry(entry, context)
         status = entry.get("oversight_status")
         rows.append({

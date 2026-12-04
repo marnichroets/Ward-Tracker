@@ -310,6 +310,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       fVenue: { value: '' }, fActivity: { value: 'Door to Door' },
       fOtherActivity: { value: '' }, fWardChoice: { value: '' },
       fOversightStatus: { value: 'planned' }, fOversightReason: { value: '' }, fOversightFindings: { value: '' },
+      fOversightMunicipality: { value: '' }, fOversightWard: { value: '' },
       saveBtn: { disabled: false, textContent: '' }, addStatus: { textContent: '', className: '' },
     }, fields);
     const body = `
@@ -376,6 +377,50 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
     await promise;
     assert.ok(!calls.some(c => c.fn === 'api'));
     assert.strictEqual(elements.addStatus.textContent, 'Please enter the specific location or venue within your municipality.');
+
+
+    // Only an oversight visit can target a different municipality/ward.
+    ({ promise, calls, elements } = buildHarness({
+      fields: {
+        fVenue: { value: 'Fictional clinic' }, fActivity: { value: 'Oversight' },
+        fOversightReason: { value: 'Investigate public facility issue' },
+        fOversightMunicipality: { value: '' }, fOversightWard: { value: 'Ward 13' }
+      }, personWard: 'Raymond Mhlaba', confirmedWards: ['Ward 1','Ward 10'],
+    }));
+    await promise;
+    assert.ok(!calls.some(c => c.fn === 'api'));
+    assert.strictEqual(elements.addStatus.textContent, 'Please select the municipality being visited.');
+
+    ({ promise, calls, elements } = buildHarness({
+      fields: {
+        fVenue: { value: 'Fictional clinic' }, fActivity: { value: 'Oversight' },
+        fOversightReason: { value: 'Investigate public facility issue' },
+        fOversightMunicipality: { value: 'Amahlathi' }, fOversightWard: { value: '' }
+      }, personWard: 'Raymond Mhlaba', confirmedWards: ['Ward 1','Ward 10'],
+    }));
+    await promise;
+    assert.ok(!calls.some(c => c.fn === 'api'));
+    assert.strictEqual(elements.addStatus.textContent, 'Please select the ward being visited.');
+
+    ({ promise, calls, elements } = buildHarness({
+      fields: {
+        fVenue: { value: 'Fictional clinic' }, fActivity: { value: 'Oversight' },
+        fOversightReason: { value: 'Investigate public facility issue' },
+        fOversightMunicipality: { value: 'Amahlathi' }, fOversightWard: { value: 'Ward 13' }
+      }, personWard: 'Raymond Mhlaba', confirmedWards: ['Ward 1','Ward 10'], photos:[],
+    }));
+    await promise;
+    assert.ok(calls.some(c => c.fn === 'api' && c.opts.ward === 'Ward 13' &&
+      c.opts.oversight_municipality === 'Amahlathi' && c.opts.oversight_status === 'planned'),
+      'cross-municipality oversight uses the visited municipality/ward, even outside assigned wards');
+
+    ({ promise, calls, elements } = buildHarness({
+      fields: { fVenue: { value: 'Fictional hall' },
+        fOversightMunicipality: {value:'Amahlathi'}, fOversightWard:{value:'Ward 13'} },
+      personWard: 'Raymond Mhlaba', confirmedWards: ['Ward 1','Ward 10'],
+    }));
+    await promise;
+    assert.ok(!calls.some(c => c.fn === 'api'), 'ordinary activity with no confirmed ward must still be blocked');
 
     // Photo evidence is now optional: a new activity with zero photos must
     // succeed and submit evidence_photos: [] — not be blocked.

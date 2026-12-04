@@ -393,7 +393,20 @@ async def resolve_and_canonicalize_person(body: "EntryIn") -> None:
     if not roster_person or roster_person.get("active") is False:
         raise HTTPException(400, "Please select an active name from the roster.")
     body.name = roster_person["name"]
-    body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
+    # Oversight is a visit location, not a change to the councillor's roster.
+    target_municipality = str(body.oversight_municipality or "").strip()
+    if target_municipality:
+        if body.campaign_id or not oversight_reporting.is_oversight(body.model_dump()):
+            raise HTTPException(400, "A different municipality can only be chosen for standalone oversight visits.")
+        count = leadership_reporting.OFFICIAL_WARD_COUNTS.get(target_municipality)
+        selected = leadership_reporting.safe_normalize_actual_ward_value(body.ward)
+        if not count or selected not in {f"Ward {n}" for n in range(1, count + 1)}:
+            raise HTTPException(400, "Select a valid municipality and ward for this oversight visit.")
+        body.oversight_municipality = target_municipality
+        body.ward = selected
+    else:
+        # Older oversight clients retain their roster-based behavior.
+        body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
     body.person_id = roster_person["name_slug"]
 
 
@@ -966,6 +979,8 @@ def entry_doc_from_body(
     validate_candidate_week_key."""
     doc = body.model_dump()
     doc.pop("duplicate_override", None)
+    if not doc.get("oversight_municipality"):
+        doc.pop("oversight_municipality", None)
     if not doc.get("campaign_id"):
         # Keep standalone historical shape additive: no null link field is
         # written unless the user explicitly selected a campaign.
@@ -1282,6 +1297,7 @@ class EntryIn(BaseModel):
     notes: Optional[str] = None
     oversight_status: Optional[Literal['planned', 'completed']] = None
     oversight_findings: Optional[str] = Field(default=None, max_length=1500)
+    oversight_municipality: Optional[str] = None
     week_key: str
     week_label: str
     activity_date: Optional[str] = None
@@ -1333,6 +1349,8 @@ class EntryOut(EntryIn):
 # is enforced without changing what the handlers themselves compute or store.
 class CandidateEntryOut(BaseModel):
     id: str
+    ward: Optional[str] = None
+    oversight_municipality: Optional[str] = None
     day: str
     type: str
     type_display: str
@@ -2890,7 +2908,11 @@ async def _all_capture_rows() -> list[dict]:
             continue
         row = entry_for_response(doc)
         campaign_name = campaign_names.get(row.get("campaign_id"))
-        municipality = municipality_by_person.get(row.get("person_id") or "", "")
+        municipality = (
+            row.get("oversight_municipality")
+            if oversight_reporting.is_oversight(row) and row.get("oversight_municipality")
+            else municipality_by_person.get(row.get("person_id") or "", "")
+        )
         rows.append(official_capture.augment_entry(row, campaign_name, municipality=municipality, roster_names=name_by_person))
     return rows
 
