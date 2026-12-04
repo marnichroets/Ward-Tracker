@@ -325,8 +325,8 @@
       ' match). Download the activity report for the full selected period. Dates and locations are fictional.</p></section>';
     const report = demoReports(state);
     const reportRows = report.groups.map(g =>
-      '<tr><td><strong>' + esc(g.constituency) + '</strong>' +
-      (d.constituency ? '<small>' + esc(g.municipality) + '</small>' : '') +
+      '<tr><td><strong>' + esc(d.constituency ? g.municipality : g.constituency) + '</strong>' +
+      (d.constituency ? '<small>' + esc(g.constituency) + '</small>' : '') +
       '</td><td>' + fmt(g.completed) + '</td><td>' + fmt(g.planned) +
       '</td><td>' + fmt(g.reporting) + ' / ' + fmt(g.expected) +
       '</td><td>' + g.rate + '%</td><td>' + fmt(g.notReporting) +
@@ -334,7 +334,8 @@
     const reportsPanel = '<section class="php-panel php-reports" id="phpReports">' +
       '<div class="php-panel-header"><div><h2>Provincial reports</h2><p>Review the selected scope and export sample data for the reporting period.</p></div>' +
       '<div class="php-report-actions"><button type="button" id="phpDownloadSummary">Download summary CSV</button>' +
-      '<button type="button" id="phpDownloadActivities">Download activity CSV</button></div></div>' +
+      '<button type="button" id="phpDownloadActivities">Download activity CSV</button>' +
+      '<button type="button" id="phpPrintReport">Print / Save as PDF</button></div></div>' +
       '<div class="php-scroll"><table class="php-detail-table"><thead><tr>' +
       '<th>' + esc(d.detailLevel === 'constituency' ? 'Municipality' : 'Constituency') +
       '</th><th>Recorded</th><th>Planned</th><th>Reporting</th><th>Rate</th>' +
@@ -391,6 +392,10 @@
       if (tab) {
         state.view = tab.dataset.phpView;
         paint();
+        return;
+      }
+      if (event.target.closest('#phpPrintReport')) {
+        if (typeof root.print === 'function') root.print();
         return;
       }
       const exportSummary = event.target.closest('#phpDownloadSummary');
