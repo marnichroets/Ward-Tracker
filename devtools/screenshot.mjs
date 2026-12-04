@@ -610,7 +610,16 @@ export const SCENARIOS = {
   'oversight-submit-phone': {vp:PHONE, hash:'', waitFor:'#whoName', actions:candidateSignIn + `
     document.getElementById('oversightOpen').click();
     await new Promise(r=>setTimeout(r,400));
-    if(document.getElementById('fActivity').value!=='Oversight' || document.getElementById('fOversightSection').hidden) throw new Error('Oversight shortcut did not open correct form');
+    if(document.getElementById('fActivity').value!=='Oversight' || document.getElementById('fOversightSection').hidden ||
+      document.getElementById('fOversightAreaFields').hidden || !document.getElementById('fWardChoiceField').hidden)
+      throw new Error('Oversight shortcut did not show the independent location pickers');
+    const homeMunicipality = document.getElementById('fMunicipality').textContent.trim();
+    const visitedMunicipality = homeMunicipality === 'Amahlathi' ? 'Raymond Mhlaba' : 'Amahlathi';
+    document.getElementById('fOversightMunicipality').value = visitedMunicipality;
+    document.getElementById('fOversightMunicipality').dispatchEvent(new Event('change',{bubbles:true}));
+    if(![...document.getElementById('fOversightWard').options].some(o=>o.value==='Ward 13'))
+      throw new Error('Cross-municipality oversight ward options missing');
+    document.getElementById('fOversightWard').value='Ward 13';
     document.getElementById('fDate').value=WeekDates.activityDate(LAST_WEEK_KEY,'wed');
     document.getElementById('fDate').dispatchEvent(new Event('change',{bubbles:true}));
     if(document.getElementById('fWeekMoveBtn').textContent!=='Move to last week') throw new Error('Missing previous-week date confirmation');
@@ -627,7 +636,9 @@ export const SCENARIOS = {
     for(let i=0;i<60&&!document.getElementById('screenWeekList').classList.contains('active');i++)await new Promise(r=>setTimeout(r,100));
     if(!document.getElementById('screenWeekList').classList.contains('active') || !document.getElementById('actList').textContent.includes('Check fictional supplies')) throw new Error('Oversight save failed: '+document.getElementById('addStatus').textContent);
     if(document.getElementById('listWeekName').textContent!=='Last week') throw new Error('Wrong oversight reporting week');
-    return {saved:true,reasonRequired:true,lastWeek:true};`},
+    if(!document.getElementById('actList').textContent.includes(visitedMunicipality+' · Ward 13'))
+      throw new Error('Oversight visit area missing from submitted activity history');
+    return {saved:true,reasonRequired:true,lastWeek:true,crossMunicipality:true};`},
   'candidate-add-phone': { vp: PHONE, hash: '', waitFor: '#whoName', fullPage: false,
     actions: candidateSignIn + `document.getElementById('addThisWeekBtn').click(); await new Promise(r=>setTimeout(r,600));
       return JSON.stringify({banner: document.getElementById('addWeekBanner').innerText.replace(/\\s+/g,' '), date: fDate.value,
