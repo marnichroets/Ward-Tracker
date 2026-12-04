@@ -80,3 +80,90 @@ def test_previous_week_activity_and_oversight_are_reported_in_original_week(app)
     older = day - timedelta(days=7)
     old_wk, old_day = week_key_and_day_for_date(older)
     assert client.post("/api/entries", json={**body,"activity_date":older.isoformat(),"week_key":old_wk,"day":old_day}).status_code == 400
+
+
+def test_oversight_can_visit_other_wards_and_other_municipality_without_changing_roster(app):
+    """Cecilia-like councillor may log a visit in either Ntsikana municipality."""
+    client, people, store = app
+    from datetime import timedelta
+    import leadership_reporting as lr
+    from smartsheet_reporting import smartsheet_rows
+
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]),
+              "municipality": "Raymond Mhlaba", "actual_ward": "Ward 1",
+              "actual_wards": ["Ward 1", "Ward 10", "Ward 12", "Ward 14", "Ward 16", "Ward 17"]}
+    main.roster_col.docs[0] = person
+    day = reporting_week_start(current_week_key())
+    week_key, weekday = week_key_and_day_for_date(day)
+    body = dict(
+        person_id=person["name_slug"], name=person["name"], ward="Ward 13",
+        oversight_municipality="Amahlathi", day=weekday, type="Oversight", type_display="Oversight",
+        notes="Inspect fictional public works site", oversight_status="planned",
+        week_key=week_key, week_label=format_week_label(week_key),
+        activity_date=day.isoformat(), start_time="09:00", venue="Fictional municipal depot",
+    )
+    created = client.post("/api/entries", json=body)
+    assert created.status_code == 200, created.text
+    saved = created.json()
+    assert (saved["ward"], saved["oversight_municipality"]) == ("Ward 13", "Amahlathi")
+    assert person["municipality"] == "Raymond Mhlaba"
+    assert person["actual_wards"] == ["Ward 1", "Ward 10", "Ward 12", "Ward 14", "Ward 16", "Ward 17"]
+    assert client.get("/api/entries", params={"person_id":body["person_id"], "week_key":week_key}).json()[0]["oversight_municipality"] == "Amahlathi"
+
+    doc = {**body, "id": saved["id"]}
+    context = lr.build_roster_context([person], [doc])
+    assert lr.assigned_ward_for_entry(doc, context) == "Amahlathi::Ward 13"
+    assert lr.entry_municipality(doc, context) == "Amahlathi"
+    assert lr.municipality_matches_filter(doc, "Amahlathi", context)
+    assert not lr.municipality_matches_filter(doc, "Raymond Mhlaba", context)
+    assert lr.ward_matches_filter(doc, "Amahlathi::Ward 13", context)
+    assert not lr.ward_matches_filter(doc, "Raymond Mhlaba::Ward 13", context)
+    rows = oversight_rows([doc], [person], day, day + timedelta(days=6))
+    assert len(rows) == 1
+    assert (rows[0]["municipality"], rows[0]["ward"], rows[0]["name"]) == (
+        "Amahlathi", "Ward 13", person["name"])
+    export = smartsheet_rows([doc], week_key, "ALL", municipality_by_person={person["name_slug"]:"Raymond Mhlaba"})
+    assert len(export) == 1 and export[0][4] == "Amahlathi Ward 13"
+
+    # A corrected location can be saved on edit and must remain visible.
+    modified = client.put("/api/entries/" + saved["id"], json={
+        **body, "oversight_municipality":"Raymond Mhlaba", "ward":"Ward 20",
+        "venue":"Fictional second municipal depot"
+    })
+    assert modified.status_code == 200, modified.text
+    assert (modified.json()["ward"],modified.json()["oversight_municipality"]) == ("Ward 20","Raymond Mhlaba")
+
+
+def test_oversight_destination_is_validated_and_other_activities_remain_roster_scoped(app):
+    client, people, _ = app
+    person = {**people[0], "name_slug": main.slugify(people[0]["name"]),
+              "municipality":"Raymond Mhlaba","actual_ward":"Ward 1",
+              "actual_wards":["Ward 1","Ward 10"]}
+    main.roster_col.docs[0] = person
+    wk = current_week_key()
+    day = reporting_week_start(wk)
+    body = dict(person_id=person["name_slug"],name=person["name"],day="mon",
+        week_key=wk,week_label=format_week_label(wk),activity_date=day.isoformat(),
+        type="Oversight",type_display="Oversight",oversight_status="planned",
+        notes="Synthetic infrastructure inspection",start_time="10:00",
+        venue="Fictional bridge site",ward="Ward 14",oversight_municipality="Amahlathi")
+    for municipality, ward in [
+        ("Amahlathi", "Ward 15"), ("Raymond Mhlaba","Ward 22"),
+        ("Another municipality", "Ward 1"), ("Amahlathi","unknown"),
+    ]:
+        resp = client.post("/api/entries",json={**body,"oversight_municipality":municipality,"ward":ward})
+        assert resp.status_code == 400, (municipality,ward,resp.text)
+
+    ordinary = {**body,"type":"Door to Door","type_display":"Door to Door",
+                "oversight_status":None,"oversight_municipality":"Amahlathi"}
+    assert client.post("/api/entries",json=ordinary).status_code == 400
+
+    # Existing multi-ward restrictions must still apply to ordinary activities.
+    ordinary["oversight_municipality"] = None
+    ordinary["ward"] = "Ward 14"
+    assert client.post("/api/entries",json=ordinary).status_code == 400
+    ordinary["ward"] = "Ward 10"
+    accepted = client.post("/api/entries",json=ordinary)
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["ward"] == "Ward 10"
+    assert accepted.json()["oversight_municipality"] is None
