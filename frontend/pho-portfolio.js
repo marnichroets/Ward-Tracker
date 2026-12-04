@@ -342,14 +342,18 @@
       (reportRows || '<tr><td colspan="7">No sample report rows.</td></tr>') +
       '</tbody></table></div><p class="php-list-note">CSV files contain only fictional records and preserve the selected geographic and reporting-period filters. No real councillor or voter data is used.</p></section>';
 
-    const navigation = '<nav class="php-jump" aria-label="Dashboard sections">' +
-      '<a href="#phpOverview">Overview</a><a href="#phpCalendar">Calendar</a>' +
-      '<a href="#phpReports">Reports</a><a href="#phpAttention">Follow-up</a>' +
-      '<a href="#phpBreakdown">Constituencies</a></nav>';
+    const activeView = ['overview','calendar','reports'].includes(state.view) ? state.view : 'overview';
+    const navigation = '<nav class="php-jump php-tabs" aria-label="PHO dashboard workspaces">' +
+      [['overview','Overview'],['calendar','Activity calendar'],['reports','Reports']].map(([key,label]) =>
+        '<button type="button" data-php-view="' + key + '" aria-current="' +
+        (key === activeView ? 'page' : 'false') + '" class="' +
+        (key === activeView ? 'selected' : '') + '">' + label + '</button>').join('') + '</nav>';
     return '<div class="pho-portfolio">' + notice + headline + controls + navigation +
-      '<div id="phpOverview">' + summary + cards + '</div>' +
-      calendarPanel + reportsPanel + '<div class="php-visuals">' + trendPanel + mixPanel +
-      '</div>' + attentionPanel + table +
+      '<div id="phpOverview"' + (activeView !== 'overview' ? ' hidden' : '') + '>' +
+      summary + cards + '<div class="php-visuals">' + trendPanel + mixPanel +
+      '</div>' + attentionPanel + table + '</div>' +
+      '<div id="phpCalendarView"' + (activeView !== 'calendar' ? ' hidden' : '') + '>' + calendarPanel + '</div>' +
+      '<div id="phpReportsView"' + (activeView !== 'reports' ? ' hidden' : '') + '>' + reportsPanel + '</div>' +
       '<p class="php-source">Demonstration geography: 18 constituency groups, 33 unique municipalities and 4,979 mapped voting districts from the repository’s <b>Eastern Cape 2026 Constituency Mapping RESEARCH</b> worksheet. ' +
       'The mapping has not been PHO-approved or independently audited here. ' +
       'All people, activities, reporting rates and service issues are fictional. No live records, personal details or election results are shown.</p>' +
@@ -357,7 +361,7 @@
   }
 
   function mount(container) {
-    const state = {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: ''};
+    const state = {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: '', view: 'overview'};
     function paint(focusId) {
       container.innerHTML = render(state);
       if (focusId) container.querySelector('#' + focusId)?.focus({preventScroll: true});
@@ -383,6 +387,12 @@
       if (search && caret !== null) search.setSelectionRange(caret, caret);
     });
     container.addEventListener('click', event => {
+      const tab = event.target.closest('[data-php-view]');
+      if (tab) {
+        state.view = tab.dataset.phpView;
+        paint();
+        return;
+      }
       const exportSummary = event.target.closest('#phpDownloadSummary');
       const exportActivities = event.target.closest('#phpDownloadActivities');
       const chosenDay = event.target.closest('[data-php-day]');
@@ -415,7 +425,7 @@
       const area = event.target.closest('[data-php-constituency]');
       const town = event.target.closest('[data-php-municipality]');
       if (reset) {
-        Object.assign(state, {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: ''});
+        Object.assign(state, {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: '', view: 'overview'});
         paint('phpConstituency');
       } else if (area) {
         state.constituency = area.dataset.phpConstituency;
