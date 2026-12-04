@@ -250,3 +250,19 @@
 .php-tabs button.selected{color:var(--navy);background:#fff;box-shadow:0 1px 4px rgba(20,50,85,.12)}
 .php-tabs button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media(max-width:550px){.php-tabs button{font-size:12px;padding:11px 7px}.php-tabs{gap:1px}}
+
+@media print{
+  @page{size:A4 landscape;margin:12mm}
+  .pho-portfolio-mode .pho-live-appbar,.pho-portfolio .php-controls,.pho-portfolio .php-tabs,
+  .pho-portfolio .php-report-actions,.pho-portfolio .php-source{display:none!important}
+  .pho-portfolio{max-width:none;padding:0}
+  .pho-portfolio #phpOverview,.pho-portfolio #phpCalendarView{display:none!important}
+  .pho-portfolio #phpReportsView{display:block!important}
+  .pho-portfolio .php-reports{border:0;box-shadow:none;padding:0}
+  .pho-portfolio .php-report-actions{display:none!important}
+  .pho-portfolio .php-detail-table{min-width:0;font-size:10px}
+  .pho-portfolio .php-detail-table :is(th,td){padding:6px 7px}
+  .pho-portfolio .php-detail-table thead{display:table-header-group}
+  .pho-portfolio .php-detail-table tr{break-inside:avoid}
+  .pho-portfolio .php-notice{border:1px solid #999;background:#fff;color:#333}
+}
