@@ -395,7 +395,13 @@ async def resolve_and_canonicalize_person(body: "EntryIn") -> None:
     body.name = roster_person["name"]
     # The roster ward remains the owner/assignment ward for all activities.
     # Oversight location is stored separately and never grants ward access.
-    body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
+    confirmed = roster_confirmed_wards(roster_person)
+    if oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}) and len(confirmed) > 1 and not body.ward:
+        # This value identifies the councillor's roster assignment, not the
+        # oversight destination. A visit outside their wards is allowed.
+        body.ward = confirmed[0]
+    else:
+        body.ward = resolve_ward_for_roster_person(roster_person, body.ward)
     body.person_id = roster_person["name_slug"]
 
 
