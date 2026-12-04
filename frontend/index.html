@@ -1184,9 +1184,17 @@
         <div id="fOversightLocationFields" hidden>
           <div class="field">
             <label for="fOversightMunicipality">Municipality of oversight visit *</label>
-            <input id="fOversightMunicipality" type="text" list="fOversightMunicipalities" maxlength="120" autocomplete="off" placeholder="Select or enter municipality">
-            <datalist id="fOversightMunicipalities"><option value="Amahlathi"></option><option value="Raymond Mhlaba"></option></datalist>
-            <div class="fieldhelp">Choose where the visit takes place, even if it is outside your assigned municipality.</div>
+            <select id="fOversightMunicipality">
+              <option value="">Select municipality</option>
+              <option value="Amahlathi">Amahlathi</option>
+              <option value="Raymond Mhlaba">Raymond Mhlaba</option>
+              <option value="other">Other municipality (outside Ntsikana)</option>
+            </select>
+            <div id="fOversightOtherMunicipalityField" class="field" hidden>
+              <label for="fOversightOtherMunicipality">Enter municipality *</label>
+              <input type="text" id="fOversightOtherMunicipality" maxlength="120" placeholder="Municipality name">
+            </div>
+            <div class="fieldhelp">Select where the visit takes place, even if outside your assigned municipality.</div>
           </div>
           <div class="field">
             <label for="fOversightWard">Ward of oversight visit *</label>
@@ -2785,7 +2793,7 @@ function updateAddScreenWardAndBack(){
     $('fWardChoice').innerHTML = '<option value="">Select ward</option>' +
       personConfirmedWards.map(w=>`<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
     $('fWardChoice').value = personConfirmedWards.includes(existingWard) ? existingWard : '';
-    $('fWardChoiceField').hidden = false;
+    $('fWardChoiceField').hidden = isOversightForm();
   } else {
     $('fWardChoiceField').hidden = true;
   }
@@ -2943,7 +2951,10 @@ function resetOversightFields(entry){
   $('fOversightStatus').value = entry?.oversight_status === 'completed' ? 'completed' : 'planned';
   $('fOversightReason').value = entry?.oversight_status ? (entry.notes || '') : (entry && ['oversight','oversight visit'].includes(legacyActivityText(entry).toLowerCase()) ? entry.notes || '' : '');
   $('fOversightFindings').value = entry?.oversight_findings || '';
-  $('fOversightMunicipality').value = entry?.oversight_municipality || personArea.municipality || '';
+  const visitMunicipality = entry?.oversight_municipality || '';
+  const knownMunicipalities = ['Amahlathi', 'Raymond Mhlaba'];
+  $('fOversightMunicipality').value = visitMunicipality && !knownMunicipalities.includes(visitMunicipality) ? 'other' : visitMunicipality;
+  $('fOversightOtherMunicipality').value = visitMunicipality && !knownMunicipalities.includes(visitMunicipality) ? visitMunicipality : '';
   const visitWard = entry?.oversight_ward || (personConfirmedWards.length === 1 ? personConfirmedWards[0] : personArea.ward) || '';
   $('fOversightWard').value = (/^Ward\s+(\d+)$/i.exec(visitWard) || [,''])[1];
   updateOversightFields();
@@ -2952,11 +2963,14 @@ function updateOversightFields(){
   const enabled = isOversightForm();
   $('fOversightSection').hidden = !enabled;
   $('fOversightLocationFields').hidden = !enabled;
+  $('fOversightOtherMunicipalityField').hidden = !enabled || $('fOversightMunicipality').value !== 'other';
+  $('fWardChoiceField').hidden = enabled || personConfirmedWards.length <= 1;
   $('fOversightFindingsField').hidden = !enabled || $('fOversightStatus').value !== 'completed';
   $('fsecWhat').closest('section').hidden = enabled && oversightShortcut;
   document.querySelector('label[for="fEndTime"]').textContent = enabled ? 'End time (optional)' : 'End time';
 }
 $('fOversightStatus').onchange = updateOversightFields;
+$('fOversightMunicipality').onchange = updateOversightFields;
 $('oversightOpen').onclick = ()=>{
   openAddScreen(CURRENT_WEEK_KEY, 'overview');
   oversightShortcut = true;
@@ -3239,10 +3253,11 @@ $('saveBtn').onclick = async ()=>{
   const oversight = isOversightForm();
   const reason = oversight ? $('fOversightReason').value.trim() : '';
   const visitStatus = oversight ? $('fOversightStatus').value : null;
-  const visitMunicipality = oversight ? $('fOversightMunicipality').value.trim() : null;
+  const municipalityChoice = oversight ? $('fOversightMunicipality').value : '';
+  const visitMunicipality = oversight ? (municipalityChoice === 'other' ? $('fOversightOtherMunicipality').value.trim() : municipalityChoice) : null;
   const visitWardNumber = oversight ? $('fOversightWard').value.trim() : '';
   if(oversight && (!visitMunicipality || !/^[A-Za-z][A-Za-z .()/-]*$/.test(visitMunicipality))){
-    showAddStatus(false,'Please enter the municipality where the oversight visit takes place.', 'fOversightMunicipality'); return;
+    showAddStatus(false,'Please select or enter the municipality where the oversight visit takes place.', municipalityChoice === 'other' ? 'fOversightOtherMunicipality' : 'fOversightMunicipality'); return;
   }
   if(oversight && (!/^[1-9][0-9]{0,2}$/.test(visitWardNumber) || Number(visitWardNumber) > 999)){
     showAddStatus(false,'Please enter a valid ward number for this oversight visit.', 'fOversightWard'); return;

@@ -611,6 +611,12 @@ export const SCENARIOS = {
     document.getElementById('oversightOpen').click();
     await new Promise(r=>setTimeout(r,400));
     if(document.getElementById('fActivity').value!=='Oversight' || document.getElementById('fOversightSection').hidden) throw new Error('Oversight shortcut did not open correct form');
+    if(!document.getElementById('fWardChoiceField').hidden) throw new Error('Assigned ward dropdown incorrectly shown during oversight');
+    const municipalities = [...document.getElementById('fOversightMunicipality').options].map(o=>o.value);
+    if(!municipalities.includes('Amahlathi') || !municipalities.includes('Raymond Mhlaba')) throw new Error('Missing Ntsikana municipalities');
+    document.getElementById('fOversightMunicipality').value='Raymond Mhlaba';
+    document.getElementById('fOversightMunicipality').dispatchEvent(new Event('change',{bubbles:true}));
+    document.getElementById('fOversightWard').value='13';
     document.getElementById('fDate').value=WeekDates.activityDate(LAST_WEEK_KEY,'wed');
     document.getElementById('fDate').dispatchEvent(new Event('change',{bubbles:true}));
     if(document.getElementById('fWeekMoveBtn').textContent!=='Move to last week') throw new Error('Missing previous-week date confirmation');
