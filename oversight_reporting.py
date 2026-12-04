@@ -25,6 +25,20 @@ def is_oversight(doc):
     return str(doc.get("type_display") or doc.get("type") or "").strip().casefold() in {"oversight", "oversight visit"}
 
 
+# Match the UI's explicit councillor display titles without changing stored names.
+# Do not assume every activity participant is an elected councillor.
+COUNCILLOR_DISPLAY_NAMES = frozenset({
+    "Andre Van Rayner", "Thulani Dasa", "Busisiwe Yonela Mqamelo", "Mavis Krishi",
+})
+
+
+def oversight_councillor_display_name(name):
+    display = str(name or "").strip()
+    if display in COUNCILLOR_DISPLAY_NAMES:
+        return display + " (CLLR)"
+    return display or "Not recorded"
+
+
 def oversight_rows(entries, roster, start, end):
     context = lr.build_roster_context(roster, entries)
     rows = []
@@ -40,7 +54,7 @@ def oversight_rows(entries, roster, start, end):
         status = entry.get("oversight_status")
         rows.append({
             "municipality": municipality or "Not recorded", "ward": ward or "Not recorded",
-            "name": owner.get("name") or entry.get("name") or "Not recorded",
+            "name": oversight_councillor_display_name(owner.get("name") or entry.get("name")),
             "date": day.isoformat(), "time": entry.get("start_time") or "Not recorded",
             "venue": entry.get("venue") or "Not recorded", "reason": entry.get("notes") or "Not recorded",
             "status": status if status in ("planned", "completed") else "unconfirmed",
