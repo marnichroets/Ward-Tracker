@@ -19,6 +19,59 @@
   const labelOf = id => geography[Number(id) - 1]?.[0] || '';
   const safeWeeks = n => Number(n) === 8 ? 8 : 4;
 
+
+  // Fixed fictional demonstration weeks, not a live calendar or actual visits.
+  // Index 0 = Mon 12 October 2026; index 7 = Mon 30 November 2026.
+  const DEMO_START = Date.UTC(2026, 9, 12);
+  const demoDate = (week, day) => new Date(DEMO_START + (week * 7 + day) * 86400000).toISOString().slice(0, 10);
+  const niceDate = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-ZA',
+    {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+  const csvCell = value => {
+    const v = String(value == null ? '' : value);
+    // Guard against spreadsheet formula injection in downloaded CSV files.
+    const safe = /^[\\s]*[=+@-]/.test(v) ? "'" + v : v;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const csv = (headers, lines) => [headers, ...lines].map(r => r.map(csvCell).join(',')).join('\\r\\n') + '\\r\\n';
+
+  function demoActivities(state) {
+    const weeks = safeWeeks(state.weeks), first = 8 - weeks;
+    const constituency = String(state.constituency || '');
+    const municipality = String(state.municipality || '');
+    const selected = rows.filter(r => (!constituency || r.constituency === constituency) &&
+      (!municipality || r.town === municipality));
+    const output = [];
+    selected.forEach(r => r.people.forEach(p => p.activities.forEach((a, index) => {
+      if (a.week < first) return;
+      const day = a.planned ? 5 + ((p.id + index) % 2) : (p.id + index + a.week) % 5;
+      const type = TYPES[a.type] || 'Activity';
+      output.push({
+        id: r.townId + ':' + p.id + ':' + a.week + ':' + index,
+        date: demoDate(a.week, day), week: a.week,
+        constituency: r.name, municipality: r.town,
+        councillor: 'Demo councillor ' + p.id,
+        ward: 'Sample ward ' + (1 + (p.id % r.wards)),
+        type, status: a.planned ? 'Planned' : 'Recorded',
+        time: (9 + (p.id + index) % 7).toString().padStart(2, '0') + ':00',
+        venue: 'Fictional community venue (' + r.town + ')',
+        note: 'Demonstration ' + type.toLowerCase() + ' entry'
+      });
+    })));
+    return output.sort((a,b)=>a.date.localeCompare(b.date) || a.constituency.localeCompare(b.constituency) || a.id.localeCompare(b.id));
+  }
+
+  function demoReports(state) {
+    const d = calculate(state);
+    const groups = d.groups.map(g => ({
+      constituency: d.constituency ? labelOf(d.constituency) : g.label,
+      municipality: d.constituency ? g.label : 'All municipalities',
+      completed: g.data.completed, planned: g.data.planned, reporting: g.data.reporting,
+      expected: g.data.people, notReporting: g.data.people - g.data.reporting,
+      rate: g.data.rate, followups: g.data.followups
+    }));
+    return {groups, activities: demoActivities(state), aggregate: d.total};
+  }
+
   function calculate(state) {
     const weeks = safeWeeks(state.weeks);
     const constituency = String(state.constituency || '');
