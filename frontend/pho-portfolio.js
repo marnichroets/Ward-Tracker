@@ -279,12 +279,77 @@
       esc(rowLabel.toLowerCase()) + ' results.</p>') + '</div>' +
       '<p class="php-list-note">Search filters this list only; headline totals reflect the selected constituency and municipality.</p></section>';
 
+
+    const activityRecords = demoActivities(state);
+    const currentWeek = Math.min(7, Math.max(8 - d.weeks, Number.isInteger(Number(state.calendarWeek)) ? Number(state.calendarWeek) : 7));
+    const firstDate = demoDate(currentWeek, 0), lastDate = demoDate(currentWeek, 6);
+    const weekRecords = activityRecords.filter(r => r.week === currentWeek);
+    const chosenDay = state.calendarDay || '';
+    const visibleDayRecords = (chosenDay ? weekRecords.filter(r => r.date === chosenDay) : weekRecords).slice(0, 40);
+    const weeklyOptions = Array.from({length:d.weeks}, (_,i) => 8-d.weeks+i)
+      .map(w => '<option value="' + w + '"' + (w === currentWeek ? ' selected' : '') + '>' +
+        esc(niceDate(demoDate(w,0)) + ' – ' + niceDate(demoDate(w,6))) + '</option>').join('');
+    const days = Array.from({length:7}, (_,day) => {
+      const dayDate = demoDate(currentWeek,day);
+      const count = weekRecords.filter(r => r.date === dayDate).length;
+      return '<button type="button" class="php-calendar-day' +
+        (chosenDay === dayDate ? ' selected' : '') + '" data-php-day="' + dayDate +
+        '" aria-pressed="' + (chosenDay === dayDate) + '">' +
+        '<strong>' + esc(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][day]) +
+        '</strong><span>' + esc(niceDate(dayDate).replace(' 2026','')) +
+        '</span><small>' + fmt(count) + ' ' + (count === 1 ? 'activity' : 'activities') +
+        '</small></button>';
+    }).join('');
+    const activityRows = visibleDayRecords.map(r =>
+      '<tr><td><strong>' + esc(niceDate(r.date)) + '</strong><small>' + esc(r.time) +
+      '</small></td><td><strong>' + esc(r.type) + '</strong><small>' + esc(r.status) +
+      '</small></td><td>' + esc(r.constituency) + '<small>' + esc(r.municipality) +
+      ' · ' + esc(r.ward) + '</small></td><td>' + esc(r.councillor) +
+      '<small>' + esc(r.venue) + '</small></td></tr>').join('');
+    const calendarPanel = '<section class="php-panel php-calendar" id="phpCalendar">' +
+      '<div class="php-panel-header"><div><h2>Provincial activity calendar</h2>' +
+      '<p>Fictional dated entries across the selected constituency and municipality. Select a day to see details.</p></div>' +
+      '<div class="php-field"><label for="phpCalendarWeek">Calendar week</label><select id="phpCalendarWeek">' +
+      weeklyOptions + '</select></div></div>' +
+      '<div class="php-calendar-days">' + days + '</div>' +
+      '<div class="php-calendar-subhead"><strong>' + (chosenDay ? esc(niceDate(chosenDay)) :
+       esc(niceDate(firstDate) + ' – ' + niceDate(lastDate))) + ' · ' + fmt(chosenDay ?
+        weekRecords.filter(r => r.date === chosenDay).length : weekRecords.length) +
+      ' sample entries</strong><button type="button" id="phpCalendarAll">Show full week</button></div>' +
+      '<div class="php-scroll"><table class="php-detail-table"><thead><tr>' +
+      '<th>Date &amp; time</th><th>Activity &amp; status</th><th>Constituency / ward</th><th>Person &amp; venue</th>' +
+      '</tr></thead><tbody>' + (activityRows || '<tr><td colspan="4">No sample activities for this day.</td></tr>') +
+      '</tbody></table></div>' +
+      '<p class="php-list-note">Showing up to 40 entries in this view (' +
+      fmt(chosenDay ? weekRecords.filter(r => r.date === chosenDay).length : weekRecords.length) +
+      ' match). Download the activity report for the full selected period. Dates and locations are fictional.</p></section>';
+    const report = demoReports(state);
+    const reportRows = report.groups.map(g =>
+      '<tr><td><strong>' + esc(g.constituency) + '</strong>' +
+      (d.constituency ? '<small>' + esc(g.municipality) + '</small>' : '') +
+      '</td><td>' + fmt(g.completed) + '</td><td>' + fmt(g.planned) +
+      '</td><td>' + fmt(g.reporting) + ' / ' + fmt(g.expected) +
+      '</td><td>' + g.rate + '%</td><td>' + fmt(g.notReporting) +
+      '</td><td>' + fmt(g.followups) + '</td></tr>').join('');
+    const reportsPanel = '<section class="php-panel php-reports" id="phpReports">' +
+      '<div class="php-panel-header"><div><h2>Provincial reports</h2><p>Review the selected scope and export sample data for the reporting period.</p></div>' +
+      '<div class="php-report-actions"><button type="button" id="phpDownloadSummary">Download summary CSV</button>' +
+      '<button type="button" id="phpDownloadActivities">Download activity CSV</button></div></div>' +
+      '<div class="php-scroll"><table class="php-detail-table"><thead><tr>' +
+      '<th>' + esc(d.detailLevel === 'constituency' ? 'Municipality' : 'Constituency') +
+      '</th><th>Recorded</th><th>Planned</th><th>Reporting</th><th>Rate</th>' +
+      '<th>Not reporting</th><th>Open follow-ups</th></tr></thead><tbody>' +
+      (reportRows || '<tr><td colspan="7">No sample report rows.</td></tr>') +
+      '</tbody></table></div><p class="php-list-note">CSV files contain only fictional records and preserve the selected geographic and reporting-period filters. No real councillor or voter data is used.</p></section>';
+
     const navigation = '<nav class="php-jump" aria-label="Dashboard sections">' +
-      '<a href="#phpOverview">Overview</a><a href="#phpAttention">Reporting attention</a>' +
-      '<a href="#phpBreakdown">Constituencies & municipalities</a></nav>';
+      '<a href="#phpOverview">Overview</a><a href="#phpCalendar">Calendar</a>' +
+      '<a href="#phpReports">Reports</a><a href="#phpAttention">Follow-up</a>' +
+      '<a href="#phpBreakdown">Constituencies</a></nav>';
     return '<div class="pho-portfolio">' + notice + headline + controls + navigation +
       '<div id="phpOverview">' + summary + cards + '</div>' +
-      '<div class="php-visuals">' + trendPanel + mixPanel + '</div>' + attentionPanel + table +
+      calendarPanel + reportsPanel + '<div class="php-visuals">' + trendPanel + mixPanel +
+      '</div>' + attentionPanel + table +
       '<p class="php-source">Demonstration geography: 18 constituency groups, 33 unique municipalities and 4,979 mapped voting districts from the repository’s <b>Eastern Cape 2026 Constituency Mapping RESEARCH</b> worksheet. ' +
       'The mapping has not been PHO-approved or independently audited here. ' +
       'All people, activities, reporting rates and service issues are fictional. No live records, personal details or election results are shown.</p>' +
@@ -292,14 +357,15 @@
   }
 
   function mount(container) {
-    const state = {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: ''};
+    const state = {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: ''};
     function paint(focusId) {
       container.innerHTML = render(state);
       if (focusId) container.querySelector('#' + focusId)?.focus({preventScroll: true});
     }
     container.addEventListener('change', event => {
       const id = event.target.id;
-      if (id === 'phpPeriod') state.weeks = safeWeeks(event.target.value);
+      if (id === 'phpPeriod') { state.weeks = safeWeeks(event.target.value); state.calendarDay = ''; }
+      else if (id === 'phpCalendarWeek') { state.calendarWeek = Number(event.target.value); state.calendarDay = ''; }
       else if (id === 'phpConstituency') {
         state.constituency = event.target.value; state.municipality = ''; state.search = '';
       } else if (id === 'phpMunicipality') {
@@ -317,11 +383,39 @@
       if (search && caret !== null) search.setSelectionRange(caret, caret);
     });
     container.addEventListener('click', event => {
+      const exportSummary = event.target.closest('#phpDownloadSummary');
+      const exportActivities = event.target.closest('#phpDownloadActivities');
+      const chosenDay = event.target.closest('[data-php-day]');
+      const showWeek = event.target.closest('#phpCalendarAll');
+      if (exportSummary || exportActivities) {
+        const records = demoReports(state);
+        const headers = exportSummary ?
+          ['Constituency','Municipality','Recorded activities','Planned activities','Reporting councillors','Expected councillors','Not reporting','Reporting %','Open follow-ups'] :
+          ['Date','Time','Constituency','Municipality','Ward','Fictional councillor','Activity','Status','Venue','Description'];
+        const data = exportSummary ? records.groups.map(r => [
+          r.constituency,r.municipality,r.completed,r.planned,r.reporting,r.expected,r.notReporting,r.rate,r.followups
+        ]) : records.activities.map(r => [
+          r.date,r.time,r.constituency,r.municipality,r.ward,r.councillor,r.type,r.status,r.venue,r.note
+        ]);
+        const output = csv(headers,data);
+        const blob = new Blob([output], {type:'text/csv;charset=utf-8'});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url; anchor.download = exportSummary ? 'PHO-DEMO-summary.csv' : 'PHO-DEMO-activities.csv';
+        document.body.appendChild(anchor); anchor.click(); anchor.remove();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      if (chosenDay) {
+        state.calendarDay = state.calendarDay === chosenDay.dataset.phpDay ? '' : chosenDay.dataset.phpDay;
+        paint('phpCalendarWeek'); return;
+      }
+      if (showWeek) { state.calendarDay = ''; paint('phpCalendarWeek'); return; }
       const reset = event.target.closest('#phpReset');
       const area = event.target.closest('[data-php-constituency]');
       const town = event.target.closest('[data-php-municipality]');
       if (reset) {
-        Object.assign(state, {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: ''});
+        Object.assign(state, {weeks: 4, constituency: '', municipality: '', sort: 'activity', search: '', calendarWeek: 7, calendarDay: ''});
         paint('phpConstituency');
       } else if (area) {
         state.constituency = area.dataset.phpConstituency;
@@ -338,7 +432,7 @@
     paint();
   }
 
-  const api = {geography, calculate, render, mount};
+  const api = {geography, calculate, render, mount, demoActivities, demoReports, csv, demoDate};
   root.PhoPortfolioDemo = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
