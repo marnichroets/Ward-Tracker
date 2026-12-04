@@ -476,7 +476,12 @@ def smartsheet_rows(
         if not include_all and bucket == NEEDS_REVIEW:
             continue
 
-        municipality = (municipality_by_person or {}).get(doc.get("person_id") or "", "")
+        activity = str(doc.get("type_display") or doc.get("type") or "").strip().casefold()
+        municipality = (
+            str(doc.get("oversight_municipality") or "").strip()
+            if activity in {"oversight", "oversight visit"} and doc.get("oversight_municipality")
+            else (municipality_by_person or {}).get(doc.get("person_id") or "", "")
+        )
         row = [
             entry_activity_date(doc),
             doc.get("start_time") or "",
