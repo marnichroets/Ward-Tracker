@@ -396,7 +396,17 @@ async def resolve_and_canonicalize_person(body: "EntryIn") -> None:
     # The roster ward remains the owner/assignment ward for all activities.
     # Oversight location is stored separately and never grants ward access.
     confirmed = roster_confirmed_wards(roster_person)
-    if oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}) and len(confirmed) > 1 and not body.ward:
+    # Other-work locations never alter the official roster assignment.
+    # Multi-ward councillors using this option are left unattributed to a
+    # particular home ward instead of silently selecting one.
+    other_location = bool(body.work_municipality or body.work_ward)
+    if other_location and str(roster_person.get("municipality") or "").strip().casefold() != "raymond mhlaba":
+        raise HTTPException(400, "Other work locations are currently available only to Raymond Mhlaba councillors.")
+    if other_location and oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}):
+        raise HTTPException(400, "Use the oversight visit location fields for oversight.")
+    if other_location and len(confirmed) > 1 and not body.ward:
+        body.ward = roster_person.get("ward", "")
+    elif oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}) and len(confirmed) > 1 and not body.ward:
         # This value identifies the councillor's roster assignment, not the
         # oversight destination. A visit outside their wards is allowed.
         body.ward = confirmed[0]
@@ -1026,6 +1036,29 @@ def entry_doc_from_body(
             for key in ('oversight_municipality', 'oversight_ward'):
                 if key not in body.model_fields_set:
                     doc[key] = existing_doc.get(key)
+        # Preserve an existing external activity location when an older
+        # client edits other fields without submitting these new properties.
+        if existing_doc:
+            for key in ("work_municipality", "work_ward"):
+                if key not in body.model_fields_set:
+                    doc[key] = existing_doc.get(key)
+        if doc.get("work_municipality") or doc.get("work_ward"):
+            if oversight_reporting.is_oversight(doc) or doc.get("campaign_id"):
+                raise ValueError("Use the normal or oversight location flow for this activity.")
+            municipality = str(doc.get("work_municipality") or "").strip()
+            ward = str(doc.get("work_ward") or "").strip()
+            if not municipality or not ward:
+                raise ValueError("Enter both municipality and ward for the other work location.")
+            if not re.fullmatch(r"[A-Za-z][A-Za-z .()/-]{0,119}", municipality):
+                raise ValueError("Enter a valid municipality for the other work location.")
+            match = re.fullmatch(r"(?:Ward\s*)?0*([1-9][0-9]{0,2})", ward, re.IGNORECASE)
+            if not match:
+                raise ValueError("Enter a valid ward number for the other work location.")
+            doc["work_municipality"] = municipality
+            doc["work_ward"] = f"Ward {int(match.group(1))}"
+        else:
+            doc["work_municipality"] = None
+            doc["work_ward"] = None
         if doc.get('oversight_municipality') or doc.get('oversight_ward'):
             if not oversight_reporting.is_oversight(doc):
                 raise ValueError('Oversight location applies only to oversight visits.')
@@ -1315,6 +1348,8 @@ class EntryIn(BaseModel):
     oversight_findings: Optional[str] = Field(default=None, max_length=1500)
     oversight_municipality: Optional[str] = Field(default=None, max_length=120)
     oversight_ward: Optional[str] = Field(default=None, max_length=24)
+    work_municipality: Optional[str] = Field(default=None, max_length=120)
+    work_ward: Optional[str] = Field(default=None, max_length=24)
     week_key: str
     week_label: str
     activity_date: Optional[str] = None
@@ -1374,6 +1409,8 @@ class CandidateEntryOut(BaseModel):
     oversight_findings: Optional[str] = None
     oversight_municipality: Optional[str] = None
     oversight_ward: Optional[str] = None
+    work_municipality: Optional[str] = None
+    work_ward: Optional[str] = None
     week_key: str
     activity_date: Optional[str] = None
     start_time: Optional[str] = None
