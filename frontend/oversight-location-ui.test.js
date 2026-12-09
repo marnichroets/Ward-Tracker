@@ -10,7 +10,7 @@ for (const name of municipalities) {
 assert.ok(html.includes('<option value="other">Other municipality (outside Ntsikana)</option>'));
 assert.ok(html.includes('id="fOversightOtherMunicipality"'));
 assert.ok(html.includes('id="fOversightWard"'));
-assert.ok(html.includes("$('fWardChoiceField').hidden = enabled || personConfirmedWards.length <= 1;"));
+assert.ok(html.includes("$('fWardChoiceField').hidden = enabled || isOtherWorkLocation() || personConfirmedWards.length <= 1;"));
 
 function extract(name) {
   const marker = 'function ' + name + '(';
@@ -34,7 +34,10 @@ const factory = new Function('elements', 'label', `
   const $ = id => elements[id];
   const document = { querySelector: () => label };
   let activeCampaign = null;
+  let personArea = {municipality:'Raymond Mhlaba'};
   let personConfirmedWards = ['Ward 7', 'Ward 9'];
+  function isOtherWorkLocation(){ return false; }
+  function updateOtherWorkLocationFields(){}
   let oversightShortcut = true;
   ${extract('isOversightForm')}
   ${extract('updateOversightFields')}
