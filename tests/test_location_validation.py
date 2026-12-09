@@ -209,7 +209,7 @@ class NewEntryLocationValidationTests(unittest.TestCase):
         })
         result = asyncio.run(appmod.create_entry(self._body(
             person_id="cross-area-candidate", name="Cross Area Candidate", ward="Ward 99",
-            venue="Example community hall", work_municipality="Amahlathi", work_ward="8",
+            venue="Example community hall", work_municipality="Amahlathi", work_ward="8", evidence_photos=[],
         )))
         self.assertEqual(result["ward"], "Ward 4", "roster assignment must not change")
         self.assertEqual(result["work_municipality"], "Amahlathi")
@@ -240,7 +240,7 @@ class NewEntryLocationValidationTests(unittest.TestCase):
                 with self.assertRaises(HTTPException):
                     asyncio.run(appmod.create_entry(self._body(
                         person_id="cross-area-candidate", name="Cross Area Candidate",
-                        work_municipality=municipality, work_ward=ward, venue=venue,
+                        work_municipality=municipality, work_ward=ward, venue=venue, evidence_photos=[],
                     )))
         self.assertEqual(len(self.entries.docs), 0)
 
@@ -253,7 +253,7 @@ class NewEntryLocationValidationTests(unittest.TestCase):
             asyncio.run(appmod.create_entry(self._body(
                 person_id="cross-area-candidate", name="Cross Area Candidate",
                 type="Oversight", type_display="Oversight",
-                work_municipality="Amahlathi", work_ward="Ward 8",
+                work_municipality="Amahlathi", work_ward="Ward 8", evidence_photos=[],
             )))
         self.assertEqual(len(self.entries.docs), 0)
 
