@@ -329,6 +329,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       ${candidateWeekKeyForDateSrc}
       ${weekNameSrc}
       ${extractFunctionSource(html, 'isOversightForm')}
+      function isOtherWorkLocation(){ return false; }
       ${saveButtonLabelSrc}
       const personId = 'test-candidate', personName = 'Test Candidate';
       let personWard = ${JSON.stringify(personWard)};
