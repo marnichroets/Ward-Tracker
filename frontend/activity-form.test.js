@@ -199,6 +199,8 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       function $(id){ return elements[id]; }
       // Ordinary activity form harness. Oversight visibility has a separate test.
       function isOversightForm(){ return false; }
+      function isOtherWorkLocation(){ return false; }
+      function updateOtherWorkLocationFields(){}
       ${escapeHtmlSrc}
       ${updateAddScreenWardAndBackSrc}
       updateAddScreenWardAndBack();
@@ -327,6 +329,7 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
       ${candidateWeekKeyForDateSrc}
       ${weekNameSrc}
       ${extractFunctionSource(html, 'isOversightForm')}
+      function isOtherWorkLocation(){ return false; }
       ${saveButtonLabelSrc}
       const personId = 'test-candidate', personName = 'Test Candidate';
       let personWard = ${JSON.stringify(personWard)};

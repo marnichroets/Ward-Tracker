@@ -1204,6 +1204,33 @@
             <div class="fieldhelp">Enter the ward number where the visit takes place, not necessarily your assigned ward.</div>
           </div>
         </div>
+        <div id="fOtherWorkLocation" class="field" hidden>
+          <label for="fWorkLocationMode">Where are you working?</label>
+          <select id="fWorkLocationMode">
+            <option value="assigned">My assigned area</option>
+            <option value="other">Other municipality / ward</option>
+          </select>
+          <div class="fieldhelp">For work outside your assigned ward or municipality. Your official roster assignment will not change.</div>
+        </div>
+        <div id="fOtherWorkFields" hidden>
+          <div class="field">
+            <label for="fWorkMunicipality">Municipality where you are working *</label>
+            <select id="fWorkMunicipality">
+              <option value="">Select municipality</option>
+              <option value="Raymond Mhlaba">Raymond Mhlaba</option>
+              <option value="Amahlathi">Amahlathi</option>
+              <option value="other">Other municipality</option>
+            </select>
+          </div>
+          <div class="field" id="fWorkCustomMunicipalityField" hidden>
+            <label for="fWorkCustomMunicipality">Enter municipality *</label>
+            <input id="fWorkCustomMunicipality" type="text" maxlength="120" placeholder="Municipality name">
+          </div>
+          <div class="field">
+            <label for="fWorkWard">Ward where you are working *</label>
+            <input id="fWorkWard" type="number" min="1" max="999" step="1" inputmode="numeric" placeholder="e.g. 8">
+          </div>
+        </div>
         <div class="field" id="fWardChoiceField" hidden>
           <label for="fWardChoice">Which ward is this activity in?</label>
           <select id="fWardChoice"><option value="">Select ward</option></select>
@@ -2750,6 +2777,7 @@ function renderWeekList(){
         <div class="aday">${escapeHtml(when)}</div>
         <div class="atype">${escapeHtml(entry.type_display || entry.type)}${entry.oversight_status ? ' · ' + (entry.oversight_status === 'completed' ? 'Visit completed' : 'Visit planned') : ''}</div>
         ${entry.oversight_municipality && entry.oversight_ward ? '<div class="anote">'+escapeHtml(entry.oversight_municipality+' · '+entry.oversight_ward)+'</div>' : ''}
+        ${entry.work_municipality && entry.work_ward ? '<div class="anote">Work location: '+escapeHtml(entry.work_municipality+' · '+entry.work_ward)+'</div>' : ''}
         ${entry.venue?'<div class="anote">'+escapeHtml(entry.venue)+'</div>':''}
         ${entry.notes?'<div class="anote">'+escapeHtml(entry.notes)+'</div>':''}
         ${extras.length?'<div class="anote">'+escapeHtml(extras.join(' · '))+'</div>':''}
@@ -2795,11 +2823,12 @@ function updateAddScreenWardAndBack(){
     $('fWardChoice').innerHTML = '<option value="">Select ward</option>' +
       personConfirmedWards.map(w=>`<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
     $('fWardChoice').value = personConfirmedWards.includes(existingWard) ? existingWard : '';
-    $('fWardChoiceField').hidden = isOversightForm();
+    $('fWardChoiceField').hidden = isOversightForm() || isOtherWorkLocation();
   } else {
     $('fWardChoiceField').hidden = true;
   }
   const normalActivity = !activeCampaign;
+  updateOtherWorkLocationFields();
   $('fOtherParticipantsField').hidden = !normalActivity;
   $('fEvidenceField').hidden = !editingOriginalEntry || !((editingOriginalEntry.evidence_photos || []).length);
   $('addBackBtn').textContent = activeCampaign
@@ -2953,6 +2982,7 @@ function resetOversightFields(entry){
   $('fOversightStatus').value = entry?.oversight_status === 'completed' ? 'completed' : 'planned';
   $('fOversightReason').value = entry?.oversight_status ? (entry.notes || '') : (entry && ['oversight','oversight visit'].includes(legacyActivityText(entry).toLowerCase()) ? entry.notes || '' : '');
   $('fOversightFindings').value = entry?.oversight_findings || '';
+  resetOtherWorkLocationFields(entry);
   const visitMunicipality = entry?.oversight_municipality || '';
   const knownMunicipalities = ['Amahlathi', 'Raymond Mhlaba'];
   $('fOversightMunicipality').value = visitMunicipality && !knownMunicipalities.includes(visitMunicipality) ? 'other' : visitMunicipality;
@@ -2961,12 +2991,38 @@ function resetOversightFields(entry){
   $('fOversightWard').value = (/^Ward\s+(\d+)$/i.exec(visitWard) || [,''])[1];
   updateOversightFields();
 }
+function canUseOtherWorkLocation(){
+  return !activeCampaign && personArea.municipality.trim().toLowerCase() === 'raymond mhlaba';
+}
+function isOtherWorkLocation(){
+  return canUseOtherWorkLocation() && !isOversightForm() && $('fWorkLocationMode').value === 'other';
+}
+function updateOtherWorkLocationFields(){
+  const available = canUseOtherWorkLocation() && !isOversightForm();
+  $('fOtherWorkLocation').hidden = !available;
+  $('fOtherWorkFields').hidden = !isOtherWorkLocation();
+  $('fWorkCustomMunicipalityField').hidden = !isOtherWorkLocation() || $('fWorkMunicipality').value !== 'other';
+  $('fWardChoiceField').hidden = isOversightForm() || isOtherWorkLocation() || personConfirmedWards.length <= 1;
+}
+function resetOtherWorkLocationFields(entry){
+  const municipality = entry?.work_municipality || '';
+  const ward = entry?.work_ward || '';
+  const known = ['Raymond Mhlaba','Amahlathi'];
+  $('fWorkLocationMode').value = municipality || ward ? 'other' : 'assigned';
+  $('fWorkMunicipality').value = municipality && !known.includes(municipality) ? 'other' : municipality;
+  $('fWorkCustomMunicipality').value = municipality && !known.includes(municipality) ? municipality : '';
+  $('fWorkWard').value = (/^Ward\s+(\d+)$/i.exec(ward) || [,''])[1];
+  updateOtherWorkLocationFields();
+}
+$('fWorkLocationMode').onchange = updateOtherWorkLocationFields;
+$('fWorkMunicipality').onchange = updateOtherWorkLocationFields;
 function updateOversightFields(){
   const enabled = isOversightForm();
   $('fOversightSection').hidden = !enabled;
   $('fOversightLocationFields').hidden = !enabled;
   $('fOversightOtherMunicipalityField').hidden = !enabled || $('fOversightMunicipality').value !== 'other';
-  $('fWardChoiceField').hidden = enabled || personConfirmedWards.length <= 1;
+  updateOtherWorkLocationFields();
+  $('fWardChoiceField').hidden = enabled || isOtherWorkLocation() || personConfirmedWards.length <= 1;
   $('fOversightFindingsField').hidden = !enabled || $('fOversightStatus').value !== 'completed';
   $('fsecWhat').closest('section').hidden = enabled && oversightShortcut;
   document.querySelector('label[for="fEndTime"]').textContent = enabled ? 'End time (optional)' : 'End time';
@@ -3217,7 +3273,7 @@ $('saveBtn').onclick = async ()=>{
     showAddStatus(false,'Please choose an activity.', 'fActivity');
     return;
   }
-  if(personConfirmedWards.length > 1 && !isOversightForm() && !$('fWardChoice').value){
+  if(personConfirmedWards.length > 1 && !isOversightForm() && !isOtherWorkLocation() && !$('fWardChoice').value){
     showAddStatus(false,'Please select which ward this activity is for.', 'fWardChoice');
     return;
   }
@@ -3253,6 +3309,21 @@ $('saveBtn').onclick = async ()=>{
         ? (editingOriginalEntry.type || selectedType)
         : selectedType);
   const oversight = isOversightForm();
+  const externalWork = isOtherWorkLocation();
+  const workMunicipalityChoice = externalWork ? $('fWorkMunicipality').value : '';
+  const workMunicipality = externalWork ?
+    (workMunicipalityChoice === 'other' ? $('fWorkCustomMunicipality').value.trim() : workMunicipalityChoice) : null;
+  const workWard = externalWork ? $('fWorkWard').value.trim() : '';
+  if(externalWork && (!workMunicipality || !/^[A-Za-z][A-Za-z .()/-]{0,119}$/.test(workMunicipality))){
+    showAddStatus(false, 'Select or enter the municipality where you are working.',
+      workMunicipalityChoice === 'other' ? 'fWorkCustomMunicipality' : 'fWorkMunicipality'); return;
+  }
+  if(externalWork && !/^[1-9][0-9]{0,2}$/.test(workWard)){
+    showAddStatus(false,'Enter the ward number where you are working.','fWorkWard'); return;
+  }
+  if(externalWork && isWardOnlyLocation(venue, 'Ward ' + Number(workWard))){
+    showAddStatus(false,WARD_ONLY_LOCATION_MESSAGE,'fVenue'); return;
+  }
   const reason = oversight ? $('fOversightReason').value.trim() : '';
   const visitStatus = oversight ? $('fOversightStatus').value : null;
   const municipalityChoice = oversight ? $('fOversightMunicipality').value : '';
@@ -3277,6 +3348,8 @@ $('saveBtn').onclick = async ()=>{
     oversight_findings: oversight && visitStatus === 'completed' ? $('fOversightFindings').value.trim() || null : null,
     oversight_municipality: oversight ? visitMunicipality : null,
     oversight_ward: oversight ? 'Ward ' + Number(visitWardNumber) : null,
+    work_municipality: externalWork ? workMunicipality : null,
+    work_ward: externalWork ? 'Ward ' + Number(workWard) : null,
     week_key: selectedWeekKey, week_label: weekLabel(selectedWeekKey), activity_date: activityDate,
     start_time: startTime || null, end_time: endTime || null, venue: venue || null,
     participant_ids: selectedRosterParticipantIds(),
@@ -4079,7 +4152,7 @@ function renderWeeklyActivityTable(data){
       <td>${escapeHtml(row.municipality || '')}</td>
       <td>${escapeHtml(wardOnlyDisplay(row.ward))}</td>
       <td>${escapeHtml(row.activity)}</td>
-      <td>${escapeHtml(row.venue || '—')}</td>
+      <td>${escapeHtml(row.venue || '—')}${row.work_location ? '<small class="leader-work-location">Work location: '+escapeHtml(row.work_location)+'</small>' : ''}</td>
       <td>${row.participant_count > 0 ? escapeHtml(row.participant_count) : '—'}</td>
       <td>${escapeHtml(evidenceCountLabel(row.evidence_photo_count))}${row.evidence_photo_count > 0 ? evidenceLinks(row.evidence_photos, row.person_id) : ''}</td>
       <td>${activityPill(row)}</td>
@@ -4090,6 +4163,7 @@ function renderWeeklyActivityTable(data){
       <div class="campaign-title">${escapeHtml(row.date_label || row.activity_date || '')} · ${escapeHtml(row.time_label||activityTimeLabel(row.start_time,row.end_time))} · ${escapeHtml(councillorDisplayName(row.candidate))}</div>
       <div class="campaign-meta">${escapeHtml(wardOnlyDisplay(row.ward))} &middot; ${escapeHtml(row.activity)}</div>
       ${row.venue ? `<div class="campaign-meta">${escapeHtml(row.venue)}</div>` : ''}
+      ${row.work_location ? `<div class="campaign-meta">Work location: ${escapeHtml(row.work_location)}</div>` : ''}
       ${row.participant_count > 0 ? `<div class="campaign-meta">Participants: ${escapeHtml(row.participant_count)}</div>` : ''}
       ${row.evidence_photo_count > 0 ? `<div class="campaign-meta">${escapeHtml(evidenceCountLabel(row.evidence_photo_count))}${evidenceLinks(row.evidence_photos, row.person_id)}</div>` : ''}
       <div class="campaign-meta">${activityPill(row)}</div>

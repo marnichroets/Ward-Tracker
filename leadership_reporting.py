@@ -1288,6 +1288,12 @@ def latest_activity(
             "end_time": doc.get("end_time"),
             "time_label": activity_time_label(doc.get("start_time"), doc.get("end_time")),
             "venue": str(doc.get("venue") or ""),
+            # Separate the actual work location from the councillor's roster
+            # attribution. Filters and roll-ups still use the roster owner.
+            "work_location": " · ".join(v for v in (
+                str(doc.get("work_municipality") or "").strip(),
+                str(doc.get("work_ward") or "").strip(),
+            ) if v),
             "participant_count": len(doc.get("participant_ids") or []) + len(participant_names(doc.get("other_participants") or [])),
             "evidence_photo_count": len(doc.get("evidence_photos") or []),
             "evidence_photos": doc.get("evidence_photos") or [],
@@ -1934,7 +1940,12 @@ def workbook_entries(entries: list[dict], campaigns: list[dict], roster: list[di
             safe_cell_text(entry_activity_text(doc)),
             category,
             safe_cell_text(campaign_names.get(str(doc.get("campaign_id") or ""), "")),
-            safe_cell_text(doc.get("venue") or ""),
+            safe_cell_text(
+                str(doc.get("venue") or "") +
+                (" [Work location: " + str(doc.get("work_municipality")) +
+                 " · " + str(doc.get("work_ward")) + "]"
+                 if doc.get("work_municipality") and doc.get("work_ward") else "")
+            ),
             doc.get("start_time") or "",
             doc.get("end_time") or "",
             safe_cell_text(doc.get("notes") or ""),
