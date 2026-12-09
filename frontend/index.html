@@ -3321,6 +3321,9 @@ $('saveBtn').onclick = async ()=>{
   if(externalWork && !/^[1-9][0-9]{0,2}$/.test(workWard)){
     showAddStatus(false,'Enter the ward number where you are working.','fWorkWard'); return;
   }
+  if(externalWork && isWardOnlyLocation(venue, 'Ward ' + Number(workWard))){
+    showAddStatus(false,WARD_ONLY_LOCATION_MESSAGE,'fVenue'); return;
+  }
   const reason = oversight ? $('fOversightReason').value.trim() : '';
   const visitStatus = oversight ? $('fOversightStatus').value : null;
   const municipalityChoice = oversight ? $('fOversightMunicipality').value : '';
@@ -4149,7 +4152,7 @@ function renderWeeklyActivityTable(data){
       <td>${escapeHtml(row.municipality || '')}</td>
       <td>${escapeHtml(wardOnlyDisplay(row.ward))}</td>
       <td>${escapeHtml(row.activity)}</td>
-      <td>${escapeHtml(row.venue || '—')}</td>
+      <td>${escapeHtml(row.venue || '—')}${row.work_location ? '<small class="leader-work-location">Work location: '+escapeHtml(row.work_location)+'</small>' : ''}</td>
       <td>${row.participant_count > 0 ? escapeHtml(row.participant_count) : '—'}</td>
       <td>${escapeHtml(evidenceCountLabel(row.evidence_photo_count))}${row.evidence_photo_count > 0 ? evidenceLinks(row.evidence_photos, row.person_id) : ''}</td>
       <td>${activityPill(row)}</td>
@@ -4160,6 +4163,7 @@ function renderWeeklyActivityTable(data){
       <div class="campaign-title">${escapeHtml(row.date_label || row.activity_date || '')} · ${escapeHtml(row.time_label||activityTimeLabel(row.start_time,row.end_time))} · ${escapeHtml(councillorDisplayName(row.candidate))}</div>
       <div class="campaign-meta">${escapeHtml(wardOnlyDisplay(row.ward))} &middot; ${escapeHtml(row.activity)}</div>
       ${row.venue ? `<div class="campaign-meta">${escapeHtml(row.venue)}</div>` : ''}
+      ${row.work_location ? `<div class="campaign-meta">Work location: ${escapeHtml(row.work_location)}</div>` : ''}
       ${row.participant_count > 0 ? `<div class="campaign-meta">Participants: ${escapeHtml(row.participant_count)}</div>` : ''}
       ${row.evidence_photo_count > 0 ? `<div class="campaign-meta">${escapeHtml(evidenceCountLabel(row.evidence_photo_count))}${evidenceLinks(row.evidence_photos, row.person_id)}</div>` : ''}
       <div class="campaign-meta">${activityPill(row)}</div>
