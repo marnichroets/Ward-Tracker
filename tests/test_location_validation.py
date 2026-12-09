@@ -200,6 +200,64 @@ class NewEntryLocationValidationTests(unittest.TestCase):
         self.assertIsNone(self.entries.docs[0]["venue"], "editing must never backfill a historical blank venue")
 
 
+    # ---- Raymond Mhlaba: explicit activity location outside roster ward ----
+
+    def test_raymond_mhlaba_can_log_other_municipality_without_changing_roster(self):
+        self.roster.docs.append({
+            "_id": ObjectId(), "name": "Cross Area Candidate", "name_slug": "cross-area-candidate",
+            "ward": "Ward 4", "municipality": "Raymond Mhlaba", "actual_ward": "Ward 4",
+        })
+        result = asyncio.run(appmod.create_entry(self._body(
+            person_id="cross-area-candidate", name="Cross Area Candidate", ward="Ward 99",
+            venue="Example community hall", work_municipality="Amahlathi", work_ward="8",
+        )))
+        self.assertEqual(result["ward"], "Ward 4", "roster assignment must not change")
+        self.assertEqual(result["work_municipality"], "Amahlathi")
+        self.assertEqual(result["work_ward"], "Ward 8")
+        self.assertEqual(self.roster.docs[-1]["actual_ward"], "Ward 4")
+
+    def test_other_location_is_not_available_to_amahlathi(self):
+        self.roster.docs[0]["municipality"] = "Amahlathi"
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(appmod.create_entry(self._body(
+                work_municipality="Raymond Mhlaba", work_ward="Ward 8",
+            )))
+        self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(len(self.entries.docs), 0)
+
+    def test_other_location_requires_valid_pair_and_specific_venue(self):
+        self.roster.docs.append({
+            "_id": ObjectId(), "name": "Cross Area Candidate", "name_slug": "cross-area-candidate",
+            "ward": "Ward 4", "municipality": "Raymond Mhlaba", "actual_ward": "Ward 4",
+        })
+        for municipality, ward, venue in [
+            ("Amahlathi", None, "Hall"),
+            (None, "Ward 8", "Hall"),
+            ("Amahlathi", "not a ward", "Hall"),
+            ("Amahlathi", "Ward 8", "Ward 8"),
+        ]:
+            with self.subTest(municipality=municipality, ward=ward, venue=venue):
+                with self.assertRaises(HTTPException):
+                    asyncio.run(appmod.create_entry(self._body(
+                        person_id="cross-area-candidate", name="Cross Area Candidate",
+                        work_municipality=municipality, work_ward=ward, venue=venue,
+                    )))
+        self.assertEqual(len(self.entries.docs), 0)
+
+    def test_other_location_cannot_override_oversight_location(self):
+        self.roster.docs.append({
+            "_id": ObjectId(), "name": "Cross Area Candidate", "name_slug": "cross-area-candidate",
+            "ward": "Ward 4", "municipality": "Raymond Mhlaba", "actual_ward": "Ward 4",
+        })
+        with self.assertRaises(HTTPException):
+            asyncio.run(appmod.create_entry(self._body(
+                person_id="cross-area-candidate", name="Cross Area Candidate",
+                type="Oversight", type_display="Oversight",
+                work_municipality="Amahlathi", work_ward="Ward 8",
+            )))
+        self.assertEqual(len(self.entries.docs), 0)
+
+
 # "Municipality" UI-label correction: a targeted, single-record admin
 # correction tool for the roster's ward/municipality text (PATCH
 # /api/admin/roster/{roster_id}) — never touches name/name_slug/_id, and
