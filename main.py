@@ -400,7 +400,7 @@ async def resolve_and_canonicalize_person(body: "EntryIn") -> None:
     # Multi-ward councillors using this option are left unattributed to a
     # particular home ward instead of silently selecting one.
     other_location = bool(body.work_municipality or body.work_ward)
-    if other_location and str(roster_person.get("municipality") or "").strip().casefold() != "raymond mhlaba":
+    if other_location and str(roster_person.get("municipality") or leadership_reporting.municipality_from_text(roster_person.get("ward")) or "").strip().casefold() != "raymond mhlaba":
         raise HTTPException(400, "Other work locations are currently available only to Raymond Mhlaba councillors.")
     if other_location and oversight_reporting.is_oversight({"type_display": body.type_display, "type": body.type}):
         raise HTTPException(400, "Use the oversight visit location fields for oversight.")
@@ -1056,6 +1056,8 @@ def entry_doc_from_body(
                 raise ValueError("Enter a valid ward number for the other work location.")
             doc["work_municipality"] = municipality
             doc["work_ward"] = f"Ward {int(match.group(1))}"
+            if existing_doc is None and location_is_ward_only(doc.get("venue"), doc["work_ward"]):
+                raise ValueError(LOCATION_REQUIRED_MESSAGE)
         else:
             doc["work_municipality"] = None
             doc["work_ward"] = None
