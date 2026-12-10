@@ -1208,9 +1208,9 @@
           <label for="fWorkLocationMode">Where are you working?</label>
           <select id="fWorkLocationMode">
             <option value="assigned">My assigned area</option>
-            <option value="other">Other municipality / ward</option>
+            <option value="other">Outside my assigned area (any municipality / ward)</option>
           </select>
-          <div class="fieldhelp">For work outside your assigned ward or municipality. Your official roster assignment will not change.</div>
+          <div class="fieldhelp">You can record activities anywhere. Choose Outside my assigned area to enter the municipality and ward where you worked. Your official assignment stays unchanged.</div>
         </div>
         <div id="fOtherWorkFields" hidden>
           <div class="field">
@@ -2816,8 +2816,13 @@ function updateAddScreenWardAndBack(){
   $('fWard').textContent = ward;
   $('fWardField').hidden = !ward;
   $('fMunicipality').textContent = municipality;
-  $('fMunicipalityField').hidden = !municipality;
-  $('fAreaContext').hidden = !ward && !municipality;
+  // For ordinary Raymond Mhlaba activities this is the assigned roster
+  // municipality, not the work location. Avoid implying that work is limited
+  // to Raymond Mhlaba; the area picker below captures work elsewhere.
+  const hideAssignedArea = !activeCampaign && personArea.municipality.trim().toLowerCase() === 'raymond mhlaba' && !isOversightForm();
+  $('fMunicipalityField').hidden = !municipality || hideAssignedArea;
+  $('fWardField').hidden = !ward || hideAssignedArea;
+  $('fAreaContext').hidden = hideAssignedArea || (!ward && !municipality);
   if(personConfirmedWards.length > 1){
     const existingWard = editingOriginalEntry ? (editingOriginalEntry.ward || '') : '';
     $('fWardChoice').innerHTML = '<option value="">Select ward</option>' +
