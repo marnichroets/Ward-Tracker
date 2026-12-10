@@ -6,7 +6,7 @@ for (const id of ['fOtherWorkLocation','fWorkLocationMode','fOtherWorkFields',
   'fWorkMunicipality','fWorkCustomMunicipalityField','fWorkCustomMunicipality','fWorkWard']) {
   assert.ok(html.includes('id="'+id+'"'), 'missing location input '+id);
 }
-assert.ok(html.includes('<option value="other">Other municipality / ward</option>'));
+assert.ok(html.includes('<option value="other">Outside my assigned area (any municipality / ward)</option>'));
 assert.ok(html.includes('work_municipality: externalWork ? workMunicipality : null'));
 assert.ok(html.includes("work_ward: externalWork ? 'Ward ' + Number(workWard) : null"));
 
