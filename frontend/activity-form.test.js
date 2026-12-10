@@ -242,6 +242,18 @@ const weekNameSrc = extractFunctionSource(html, 'weekName');
   assert.strictEqual(el.fWardField.hidden, true, 'no single ward is displayed for a multi-ward candidate');
   assert.strictEqual(el.fMunicipality.textContent, 'Raymond Mhlaba');
 
+  assert.strictEqual(el.fMunicipalityField.hidden, true,
+    'ordinary Raymond Mhlaba recording must not imply work is limited to assigned municipality');
+  assert.strictEqual(el.fAreaContext.hidden, true,
+    'ordinary Raymond Mhlaba form should use the location choice, not fixed roster badge');
+  const assigned = {ward:'Ward 3',municipality:'Raymond Mhlaba',actual_ward:'Ward 3'};
+  el = run({person:assigned,activeCampaign:null});
+  assert.strictEqual(el.fMunicipalityField.hidden,true);
+  assert.strictEqual(el.fWardField.hidden,true);
+  el = run({person:assigned,activeCampaign:{id:'camp1'}});
+  assert.strictEqual(el.fMunicipalityField.hidden,false,
+    'campaign location display must remain unchanged');
+
   // Editing an existing activity preselects that activity's own ward.
   el = run({ person: multi, activeCampaign: null, editingOriginalEntry: { ward: 'Ward 4' } });
   assert.strictEqual(el.fWardChoice.value, 'Ward 4', 'editing must preselect the activity\'s own historical ward');
